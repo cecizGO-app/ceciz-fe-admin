@@ -7,7 +7,55 @@ import type {
 } from "@/types/cashflow";
 
 const API_BASE_URL =
-  import.meta.env.VITE_BACKEND_URL || "https://ceciz-backend.vercel.app";
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
+  "https://ceciz-backend.vercel.app";
+
+function normalizeCashflowEntry(raw: Record<string, unknown>): CashflowEntry {
+  const createdByObj = (raw.createdBy as Record<string, unknown> | undefined) || {};
+  const rawDate = String(raw.entryDate ?? raw.date ?? raw.createdAt ?? new Date().toISOString());
+  const entryDate = rawDate.includes("T") ? rawDate.split("T")[0] : rawDate;
+
+  return {
+    id: String(raw.id ?? ""),
+    entryDate,
+    description: String(raw.description ?? "-"),
+    amount: Number(raw.amount ?? 0),
+    type: String(raw.type ?? "EXPENSE").toUpperCase() === "INCOME" ? "INCOME" : "EXPENSE",
+    category: (String(raw.category ?? "LAIN_LAIN").toUpperCase() as CashflowEntry["category"]),
+    paymentMethod: (String(raw.paymentMethod ?? "BCA").toUpperCase() as CashflowEntry["paymentMethod"]),
+    notes: raw.notes ? String(raw.notes) : undefined,
+    createdById: String(raw.createdById ?? createdByObj.id ?? ""),
+    createdByName: String(
+      createdByObj.name ?? raw.createdByName ?? "Owner",
+    ),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+    updatedAt: String(raw.updatedAt ?? new Date().toISOString()),
+  };
+}
+
+function resolvePeriodDates(params?: CashflowFilterParams): { startDate?: string; endDate?: string } {
+  if (params?.startDate || params?.endDate) {
+    return { startDate: params.startDate, endDate: params.endDate };
+  }
+  if (!params?.period || params.period === "ALL") return {};
+  const now = new Date();
+  const toYmd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const endDate = toYmd(now);
+  if (params.period === "THIS_MONTH") {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { startDate: toYmd(start), endDate };
+  }
+  if (params.period === "LAST_30_DAYS") {
+    const start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    return { startDate: toYmd(start), endDate };
+  }
+  if (params.period === "LAST_7_DAYS") {
+    const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return { startDate: toYmd(start), endDate };
+  }
+  return {};
+}
 
 const LOCAL_STORAGE_KEY = "ceciz_cashflow_entries_v1";
 
@@ -127,14 +175,6 @@ function getStoredEntries(): CashflowEntry[] {
   }
 }
 
-function saveStoredEntries(entries: CashflowEntry[]): void {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
-  } catch (e) {
-    console.error("Gagal menyimpan ke local storage", e);
-  }
-}
-
 /**
  * Mengambil daftar transaksi cashflow dengan filter terapan
  */
@@ -144,12 +184,14 @@ export async function getCashflowEntries(
   // Coba hubungkan ke Backend REST API terlebih dahulu
   try {
     const query = new URLSearchParams();
+    query.append("limit", "100");
     if (params?.type && params.type !== "ALL") query.append("type", params.type);
     if (params?.category) query.append("category", params.category);
     if (params?.paymentMethod && params.paymentMethod !== "ALL") query.append("paymentMethod", params.paymentMethod);
     if (params?.search) query.append("search", params.search);
-    if (params?.startDate) query.append("startDate", params.startDate);
-    if (params?.endDate) query.append("endDate", params.endDate);
+    const { startDate, endDate } = resolvePeriodDates(params);
+    if (startDate) query.append("startDate", startDate);
+    if (endDate) query.append("endDate", endDate);
 
     const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow?${query.toString()}`, {
       method: "GET",
@@ -159,11 +201,21 @@ export async function getCashflowEntries(
 
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data?.data)) return data.data;
+      const rawList = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.data?.items)
+            ? data.data.items
+            : null;
+      if (rawList) {
+        return rawList.map((item: Record<string, unknown>) =>
+          normalizeCashflowEntry(item),
+        );
+      }
     }
   } catch {
-    // Backend offline / endpoint belum terpasang di Vercel -> fallback ke local storage
+    // Backend offline -> fallback ke local storage
   }
 
   // Fallback Client-side Filter
@@ -222,19 +274,31 @@ export async function getCashflowStats(
 ): Promise<CashflowStats> {
   // Coba request ke Backend
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/stats`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-    });
+    const query = new URLSearchParams();
+    const { startDate, endDate } = resolvePeriodDates(params);
+    if (startDate) query.append("startDate", startDate);
+    if (endDate) query.append("endDate", endDate);
+    const qs = query.toString();
+
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/admin/cashflow/stats${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      },
+    );
 
     if (res.ok) {
-      const data = await res.json();
-      if (data && typeof data.currentBalance === "number") {
-        return data;
-      }
-      if (data?.data && typeof data.data.currentBalance === "number") {
-        return data.data;
+      const json = await res.json();
+      const d = json?.data || json;
+      if (d && (typeof d.netBalance === "number" || typeof d.currentBalance === "number")) {
+        return {
+          currentBalance: Number(d.netBalance ?? d.currentBalance ?? 0),
+          totalIncome: Number(d.totalIncome ?? 0),
+          totalExpense: Number(d.totalExpense ?? 0),
+          transactionCount: Number(d.transactionCount ?? d.totalCount ?? 0),
+        };
       }
     }
   } catch {
@@ -268,41 +332,22 @@ export async function getCashflowStats(
 export async function createCashflowEntry(
   input: CreateCashflowInput
 ): Promise<CashflowEntry> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-      credentials: "include",
-    });
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    credentials: "include",
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      return data?.data || data;
-    }
-  } catch {
-    // Fallback save to localStorage
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal menambah transaksi cashflow (HTTP ${res.status})`,
+    );
   }
-
-  const list = getStoredEntries();
-  const newEntry: CashflowEntry = {
-    id: `cf-${Date.now()}`,
-    entryDate: input.entryDate,
-    description: input.description,
-    amount: Number(input.amount),
-    type: input.type,
-    category: input.category,
-    paymentMethod: input.paymentMethod,
-    notes: input.notes?.trim() || undefined,
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  list.unshift(newEntry);
-  saveStoredEntries(list);
-  return newEntry;
+  return normalizeCashflowEntry((json?.data || json) as Record<string, unknown>);
 }
 
 /**
@@ -311,63 +356,42 @@ export async function createCashflowEntry(
 export async function updateCashflowEntry(
   input: UpdateCashflowInput
 ): Promise<CashflowEntry> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${input.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-      credentials: "include",
-    });
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${input.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    credentials: "include",
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      return data?.data || data;
-    }
-  } catch {
-    // Fallback update in localStorage
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memperbarui transaksi cashflow (HTTP ${res.status})`,
+    );
   }
-
-  const list = getStoredEntries();
-  const idx = list.findIndex((e) => e.id === input.id);
-  if (idx === -1) throw new Error("Transaksi tidak ditemukan");
-
-  const existing = list[idx];
-  const updated: CashflowEntry = {
-    ...existing,
-    entryDate: input.entryDate || existing.entryDate,
-    description: input.description || existing.description,
-    amount: input.amount !== undefined ? Number(input.amount) : existing.amount,
-    type: input.type || existing.type,
-    category: input.category || existing.category,
-    paymentMethod: input.paymentMethod || existing.paymentMethod,
-    notes: input.notes !== undefined ? input.notes : existing.notes,
-    updatedAt: new Date().toISOString(),
-  };
-
-  list[idx] = updated;
-  saveStoredEntries(list);
-  return updated;
+  return normalizeCashflowEntry((json?.data || json) as Record<string, unknown>);
 }
 
 /**
  * Menghapus transaksi cashflow
  */
 export async function deleteCashflowEntry(id: string): Promise<boolean> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${id}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-    });
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${id}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+  });
 
-    if (res.ok) return true;
-  } catch {
-    // Fallback delete from localStorage
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal menghapus transaksi cashflow (HTTP ${res.status})`,
+    );
   }
-
-  const list = getStoredEntries();
-  const filtered = list.filter((e) => e.id !== id);
-  saveStoredEntries(filtered);
   return true;
 }
 

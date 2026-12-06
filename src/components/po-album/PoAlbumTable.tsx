@@ -10,10 +10,11 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { TablePagination } from "@/components/verification/TablePagination";
-import type {
-  PoAlbumOrder,
-  PaymentMethodType,
-  CoWebStatus,
+import {
+  PO_TRACKING_LABELS,
+  type PoAlbumOrder,
+  type PaymentMethodType,
+  type PoTrackingStatus,
 } from "@/types/po-album";
 
 interface PoAlbumTableProps {
@@ -28,21 +29,24 @@ interface PoAlbumTableProps {
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 
-const coTone: Record<CoWebStatus, string> = {
-  "Not Started": "bg-slate-100 text-slate-700 border-slate-200",
-  "CO Open": "bg-cyan-50 text-cyan-700 border-cyan-200",
-  "Order Submitted": "bg-purple-50 text-purple-700 border-purple-200",
-  Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+const trackingTone: Record<PoTrackingStatus, string> = {
+  PO: "bg-slate-100 text-slate-700 border-slate-200",
+  ON_SELLER_HAND: "bg-amber-50 text-amber-700 border-amber-200",
+  ARRIVED_WH_LUAR: "bg-sky-50 text-sky-700 border-sky-200",
+  OTW_INA: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  ARRIVED_WH_INA: "bg-purple-50 text-purple-700 border-purple-200",
+  BISA_DI_CO: "bg-pink-50 text-[#EC4899] border-[#FBCFE8]",
+  DONE: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 
-function CoBadge({ status }: { status: CoWebStatus }) {
-  const tone = coTone[status] || coTone["Not Started"];
+function TrackingBadge({ status }: { status: PoTrackingStatus }) {
+  const tone = trackingTone[status] || trackingTone.PO;
   return (
     <span
       className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold ${tone}`}
     >
       <span className="w-1.5 h-1.5 rounded-full bg-current" />
-      {status}
+      {PO_TRACKING_LABELS[status] || status}
     </span>
   );
 }
@@ -135,7 +139,7 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
                 Total
               </TableHead>
               <TableHead className="py-3.5 pr-4 text-left text-[11px] uppercase tracking-wider text-ink-2 font-bold whitespace-nowrap">
-                Status CO
+                Status Tracking
               </TableHead>
               <TableHead className="py-3.5 pr-5 text-right text-[11px] uppercase tracking-wider text-ink-2 font-bold whitespace-nowrap">
                 Aksi
@@ -195,10 +199,10 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
                     />
                   </TableCell>
                   <TableCell className="py-3.5 pr-4 align-middle text-[14px] text-ink font-bold tabular-nums">
-                    {rp(r.dp + r.fp)}
+                    {rp(r.harga > 0 ? r.harga * r.qty : r.dp + r.fp)}
                   </TableCell>
                   <TableCell className="py-3.5 pr-4 align-middle">
-                    <CoBadge status={r.co} />
+                    <TrackingBadge status={r.trackingStatus} />
                   </TableCell>
                   <TableCell className="py-3.5 pr-5 align-middle text-right">
                     <Button
@@ -232,7 +236,7 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
                 <p className="font-mono text-sm font-bold text-ink">{r.batch}</p>
                 <p className="text-xs text-primary font-medium">{r.buyer}</p>
               </div>
-              <CoBadge status={r.co} />
+              <TrackingBadge status={r.trackingStatus} />
             </div>
             <p className="mt-3 text-xs font-semibold text-ink">{r.album}</p>
             <p className="text-[11px] text-ink-2 mt-0.5">

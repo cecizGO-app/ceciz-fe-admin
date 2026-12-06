@@ -7,6 +7,7 @@ import {
 import { getPaymentStatsApi } from "./payment.service";
 import { getTrackingStatsApi } from "./tracking.service";
 import { getTaxStatsApi } from "./tax.service";
+import { getAdminInvoiceStatsApi } from "./invoice.service";
 import type {
   DashboardMetricStats,
   RecentBatch,
@@ -46,10 +47,24 @@ function formatRelativeTimeId(dateVal?: unknown): string {
 
 function resolveActivityIconType(raw: Record<string, unknown>): TeamActivityItem["iconType"] {
   const rawIcon = String(raw.iconType ?? raw.icon ?? "").toLowerCase();
-  if (rawIcon === "check" || rawIcon === "truck" || rawIcon === "package" || rawIcon === "receipt") {
+  if (
+    rawIcon === "check" ||
+    rawIcon === "reject" ||
+    rawIcon === "truck" ||
+    rawIcon === "package" ||
+    rawIcon === "receipt"
+  ) {
     return rawIcon;
   }
-  const hint = `${raw.type ?? ""} ${raw.category ?? ""} ${raw.eventType ?? ""} ${raw.title ?? ""}`.toLowerCase();
+  const hint = `${raw.type ?? ""} ${raw.category ?? ""} ${raw.eventType ?? ""} ${raw.title ?? ""} ${raw.action ?? ""} ${raw.message ?? ""}`.toLowerCase();
+  if (
+    hint.includes("ditolak") ||
+    hint.includes("reject") ||
+    hint.includes("tolak") ||
+    hint.includes("gagal")
+  ) {
+    return "reject";
+  }
   if (hint.includes("track") || hint.includes("ship") || hint.includes("otw") || hint.includes("wh") || hint.includes("kirim")) {
     return "truck";
   }
@@ -151,7 +166,7 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
   const errors: string[] = [];
   let isLiveBackend = false;
 
-  // Jalankan pemanggilan 7 endpoint secara paralel menggunakan Promise.allSettled
+  // Jalankan pemanggilan 8 endpoint secara paralel menggunakan Promise.allSettled
   const [
     batchStatsRes,
     paymentStatsRes,
@@ -160,6 +175,7 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
     formOptionsRes,
     taxStatsRes,
     activitiesRes,
+    invoiceStatsRes,
   ] = await Promise.allSettled([
     getBatchStatsApi(),
     getPaymentStatsApi(),
@@ -168,6 +184,7 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
     getBatchFormOptionsApi(),
     getTaxStatsApi(),
     getDashboardActivitiesApi(6),
+    getAdminInvoiceStatsApi(),
   ]);
 
   // 1. Parsing Batch Stats
@@ -279,7 +296,7 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
 
         return {
           id: b.id,
-          batchNumber: `${b.countryCode === "CH" ? "CN" : b.countryCode}-${String(
+          batchNumber: `${b.countryCode}-${String(
             b.batchNumber,
           ).padStart(3, "0")}`,
           countryCode: cCode,
@@ -366,13 +383,19 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
     errors.push(`Dashboard Activities: ${activitiesRes.reason?.message || "Error"}`);
   }
 
+  // 8. Parsing Overdue Invoices (Denda Berjalan)
+  const overduePenaltyBuyers =
+    invoiceStatsRes.status === "fulfilled"
+      ? invoiceStatsRes.value.overdueCount
+      : DEFAULT_METRIC_STATS.overduePenaltyBuyers;
+
   return {
     metricStats: {
       activeBatches,
       activeBatchesDiff,
       pendingVerifications,
       pendingVerificationsDiff,
-      overduePenaltyBuyers: DEFAULT_METRIC_STATS.overduePenaltyBuyers,
+      overduePenaltyBuyers,
       activeTrackingPackages,
       arrivedWarehousePackages,
       pendingTaxAmount,

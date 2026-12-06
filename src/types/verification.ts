@@ -30,6 +30,7 @@ export interface PaymentItem {
   paymentMethod: PaymentMethod;
   uploadTime: string;
   uploadDate: string;
+  createdAtIso?: string;
   status: PaymentStatus;
   source?: "Buyer" | "Admin"; // Sumber pembayaran: diunggah buyer atau input manual admin
   proofImageUrl: string; // URL / Data URI gambar bukti transfer

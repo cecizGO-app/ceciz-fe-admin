@@ -15,7 +15,7 @@ export interface BackendBatchItemInput {
   pcs: number;
   feeNyelem?: number;
   hargaPerBuyer?: number;
-  hargaJualPerBuyer?: number;
+  hargaJualPerBuyer?: number | null;
 }
 
 export interface BackendCreateBatchInput {
@@ -25,6 +25,8 @@ export interface BackendCreateBatchInput {
   title: string;
   description?: string;
   shippingFee?: number;
+  hargaCOShopeeSeller?: number;
+  whName?: string;
   feeGo?: number;
   feeRekap?: number;
   feeNyelem?: number;
@@ -48,10 +50,13 @@ export interface BackendBatch {
   title: string;
   description?: string | null;
   shippingFee?: number | string | null;
+  hargaCOShopeeSeller?: number | string | null;
+  whName?: string | null;
   feeGo: number | string;
   feeRekap: number | string;
   feeNyelem: number | string;
   rateHarian?: number | string | null;
+  rateSeller?: number | string | null;
   feeWh?: number | string | null;
   feeProxy?: number | string | null;
   adminNyelemId?: string | null;
@@ -61,7 +66,20 @@ export interface BackendBatch {
   hargaTotal?: number | string | null;
   hargaTfSeller?: number | string | null;
   selisihHarga?: number | string | null;
+  pemasukanTax?: number | string | null;
+  tagihanPc?: number | string | null;
+  tagihanFreebies?: number | string | null;
+  hargaCoShopee?: number | string | null;
+  hargaTagihanWh?: number | string | null;
+  selisihTax?: number | string | null;
+  labaKotor?: number | string | null;
   labaBersih?: number | string | null;
+  doneLaba?: boolean;
+  doneLabaAt?: string | null;
+  tracking?: {
+    trackingStatus?: string | null;
+    whName?: string | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
   items?: Array<{
@@ -153,7 +171,7 @@ export function mapBackendBatchToFrontend(batch: BackendBatch): BatchItem {
 
   const feeNyelemTotal =
     batch.feeNyelem != null
-      ? batch.countryCode === "JP"
+      ? batch.countryCode === "JP" || batch.countryCode === "INA"
         ? Number(batch.feeNyelem)
         : Number(batch.feeNyelem) * Math.max(1, totalPc)
       : undefined;
@@ -164,7 +182,7 @@ export function mapBackendBatchToFrontend(batch: BackendBatch): BatchItem {
     countryCode: batch.countryCode,
     countryCurrency: currencyMap[batch.countryCode] || batch.countryCode,
     date: formattedDate,
-    warehouseProxy: batch.proxyCoName || batch.adminNyelem?.name || "-",
+    warehouseProxy: batch.tracking?.whName || batch.whName || batch.proxyCoName || batch.adminNyelem?.name || "-",
     buyerCount,
     totalPc,
     status: mapBackendStatusToFrontend(batch.status),
@@ -172,9 +190,19 @@ export function mapBackendBatchToFrontend(batch: BackendBatch): BatchItem {
     hargaTotal: batch.hargaTotal != null ? Number(batch.hargaTotal) : undefined,
     hargaTfSeller:
       batch.hargaTfSeller != null ? Number(batch.hargaTfSeller) : undefined,
+    pemasukanTax:
+      batch.pemasukanTax != null ? Number(batch.pemasukanTax) : undefined,
+    tagihanPc: batch.tagihanPc != null ? Number(batch.tagihanPc) : undefined,
+    tagihanFreebies:
+      batch.tagihanFreebies != null ? Number(batch.tagihanFreebies) : undefined,
+    hargaCoShopee:
+      batch.hargaCoShopee != null ? Number(batch.hargaCoShopee) : undefined,
     feeNyelem: feeNyelemTotal,
     feeRekap: batch.feeRekap != null ? Number(batch.feeRekap) : undefined,
-    isHidden: false,
+    trackingStatus: batch.tracking?.trackingStatus || undefined,
+    doneLaba: Boolean(batch.doneLaba),
+    doneLabaAt: batch.doneLabaAt ?? null,
+    isHidden: Boolean(batch.doneLaba),
   };
 }
 
@@ -327,6 +355,14 @@ export async function patchBatchApi(
     hargaTotal?: number;
     hargaTfSeller?: number;
     selisihHarga?: number;
+    pemasukanTax?: number;
+    tagihanPc?: number;
+    tagihanFreebies?: number;
+    hargaCoShopee?: number;
+    hargaTagihanWh?: number;
+    selisihTax?: number;
+    labaKotor?: number;
+    doneLaba?: boolean;
   },
 ): Promise<BackendBatch> {
   const res = await fetch(`${BASE_URL}/api/v1/admin/batches/${id}`, {
@@ -488,5 +524,61 @@ export async function getNextBatchNumberApi(
     throw new Error(errorMsg);
   }
   return json?.data;
+}
+
+/**
+ * PATCH /api/v1/admin/batches/:id/reassign-slot (PRD Admin §6.1 - Oper Slot)
+ */
+export async function reassignBatchSlotApi(
+  batchId: string,
+  payload: {
+    batchItemId: string;
+    newBuyerId: string;
+    reason?: string;
+  },
+): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/batches/${batchId}/reassign-slot`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        (res.status === 404
+          ? "Fitur Oper Slot belum aktif di server."
+          : `Gagal memproses Oper Slot (HTTP ${res.status})`),
+    );
+  }
+  return json?.data || json;
+}
+
+/**
+ * PATCH /api/v1/admin/batches/:id/done-laba (PRD Admin §6.6 - DONE LABA Checkbox)
+ */
+export async function toggleBatchDoneLabaApi(
+  batchId: string,
+  doneLaba: boolean,
+): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/batches/${batchId}/done-laba`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ doneLaba }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        (res.status === 404
+          ? "Fitur DONE LABA belum aktif di server."
+          : `Gagal memperbarui status DONE LABA (HTTP ${res.status})`),
+    );
+  }
+  return json?.data || json;
 }
 

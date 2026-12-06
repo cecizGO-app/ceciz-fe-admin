@@ -30,10 +30,10 @@ export const FeeRekapCard: React.FC<FeeRekapCardProps> = ({
       <div>
         <CardHeader className="pb-3 border-b border-[#FBCFE8]/30">
           <CardTitle className="text-[17px] font-bold text-[#18181B] tracking-tight">
-            Fee Rekap (Tier PRD)
+            Fee Rekap (Tier)
           </CardTitle>
           <CardDescription className="text-xs text-[#71717A]">
-            Tier resmi berdasarkan total PC per batch. Nilai tersimpan otomatis dipakai di kalkulasi Batch Baru.
+            Tarif berdasarkan total PC per batch, dipakai otomatis di kalkulasi Batch Baru.
           </CardDescription>
         </CardHeader>
 

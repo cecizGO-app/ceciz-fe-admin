@@ -5,10 +5,13 @@ import {
   getBatchStatsApi,
   patchBatchApi,
   deleteBatchApi,
+  toggleBatchDoneLabaApi,
   mapBackendBatchToFrontend,
   mapFrontendStatusToBackend,
   type BackendCountryCode,
 } from "@/services/batch.service";
+import { generateBatchInvoicesApi } from "@/services/invoice.service";
+import type { InternalCalculationSavePayload } from "@/components/batch/InternalCalculationModal";
 import { INITIAL_BATCHES } from "@/mocks/mockBatchData";
 
 function formatRupiah(amount: number): string {
@@ -34,6 +37,9 @@ export function useBatchDashboard() {
   const [showHidden, setShowHidden] = useState(false);
   const [calcModalOpen, setCalcModalOpen] = useState(false);
   const [selectedBatchForCalc, setSelectedBatchForCalc] =
+    useState<BatchItem | null>(null);
+  const [operSlotModalOpen, setOperSlotModalOpen] = useState(false);
+  const [selectedBatchForOperSlot, setSelectedBatchForOperSlot] =
     useState<BatchItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -205,27 +211,103 @@ export function useBatchDashboard() {
     setCalcModalOpen(true);
   };
 
-  const handleSaveCalculation = async (
-    batchNumber: string,
-    labaBersih: number,
-  ) => {
-    const target = batches.find((b) => b.batchNumber === batchNumber);
+  const handleOpenOperSlotModal = (batch: BatchItem) => {
+    setSelectedBatchForOperSlot(batch);
+    setOperSlotModalOpen(true);
+  };
+
+  const handleGenerateInvoiceForBatch = async (batch: BatchItem) => {
+    const confirmed = window.confirm(
+      `Terbitkan tagihan (Invoice) otomatis untuk seluruh buyer di batch ${batch.batchNumber}?`,
+    );
+    if (!confirmed) return;
+    try {
+      await generateBatchInvoicesApi({ batchId: batch.id });
+      showToast(
+        `Tagihan batch ${batch.batchNumber} berhasil diterbitkan ke seluruh buyer!`,
+        4000,
+      );
+    } catch (err: unknown) {
+      showToast(
+        `Error: ${err instanceof Error ? err.message : "Gagal menerbitkan invoice batch."}`,
+        4500,
+      );
+    }
+  };
+
+  const handleToggleDoneLaba = async (batch: BatchItem) => {
+    const nextDone = !batch.doneLaba;
+    const prevSnapshot = batches;
     setBatches((prev) =>
       prev.map((b) =>
-        b.batchNumber === batchNumber ? { ...b, labaAmount: labaBersih } : b,
+        b.id === batch.id
+          ? { ...b, doneLaba: nextDone, isHidden: nextDone }
+          : b,
+      ),
+    );
+    try {
+      await toggleBatchDoneLabaApi(batch.id, nextDone);
+      showToast(
+        nextDone
+          ? `Batch ${batch.batchNumber} ditandai DONE LABA dan diarsipkan dari daftar aktif.`
+          : `Status DONE LABA pada ${batch.batchNumber} dibatalkan.`,
+        4000,
+      );
+    } catch (err: unknown) {
+      setBatches(prevSnapshot);
+      showToast(
+        `Error: ${err instanceof Error ? err.message : "Gagal memperbarui status DONE LABA."}`,
+        4500,
+      );
+    }
+  };
+
+  const handleSaveCalculation = async (
+    payload: InternalCalculationSavePayload,
+  ) => {
+    const target = batches.find((b) => b.batchNumber === payload.batchNumber);
+    setBatches((prev) =>
+      prev.map((b) =>
+        b.batchNumber === payload.batchNumber
+          ? {
+              ...b,
+              labaAmount: payload.labaBersih,
+              pemasukanTax: payload.pemasukanTax,
+              tagihanPc: payload.tagihanPC,
+              tagihanFreebies: payload.tagihanFreebies,
+              hargaCoShopee: payload.hargaCOShopee,
+            }
+          : b,
       ),
     );
 
     if (target?.id) {
       try {
-        await patchBatchApi(target.id, { labaBersih });
+        await patchBatchApi(target.id, {
+          labaBersih: payload.labaBersih,
+          pemasukanTax: payload.pemasukanTax,
+          tagihanPc: payload.tagihanPC,
+          tagihanFreebies: payload.tagihanFreebies,
+          hargaCoShopee: payload.hargaCOShopee,
+          hargaTagihanWh: payload.hargaTagihanWH,
+          selisihTax: payload.selisihTax,
+          labaKotor: payload.labaKotor,
+        });
+        showToast(
+          `Internal calculation ${payload.batchNumber} tersimpan ke server! Laba bersih: Rp ${formatRupiah(payload.labaBersih)}`,
+        );
+        return;
       } catch (err) {
-        console.warn("Gagal menyimpan laba bersih ke backend:", err);
+        showToast(
+          `Peringatan server: ${err instanceof Error ? err.message : "Gagal menyimpan sebagian kolom tax ke backend."} (Laba bersih tetap terhitung di layar.)`,
+          4500,
+        );
+        return;
       }
     }
 
     showToast(
-      `Internal calculation untuk ${batchNumber} tersimpan! Laba bersih: Rp ${formatRupiah(labaBersih)}`,
+      `Internal calculation untuk ${payload.batchNumber} tersimpan! Laba bersih: Rp ${formatRupiah(payload.labaBersih)}`,
     );
   };
 
@@ -298,6 +380,13 @@ export function useBatchDashboard() {
     selectedBatchForCalc,
     handleOpenCalcModal,
     handleSaveCalculation,
+    operSlotModalOpen,
+    setOperSlotModalOpen,
+    selectedBatchForOperSlot,
+    handleOpenOperSlotModal,
+    handleGenerateInvoiceForBatch,
+    handleToggleDoneLaba,
     toastMessage,
+    showToast,
   };
 }

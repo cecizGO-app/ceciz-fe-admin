@@ -128,7 +128,7 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
 
           <div>
             <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-              Non-PC by weight
+              Non-PC berdasarkan berat (per gram)
             </Label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -137,17 +137,24 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
               <Input
                 type="number"
                 min={0}
-                value={data.nonPcPerKg || ""}
+                value={data.nonPcPerGram || ""}
                 onChange={(e) =>
-                  onChange({ nonPcPerKg: Number(e.target.value) || 0 })
+                  onChange({ nonPcPerGram: Number(e.target.value) || 0 })
                 }
-                placeholder="85.000"
-                className="pl-9 pr-14 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
+                placeholder="85"
+                className="pl-9 pr-16 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
-                / kg
+                / gram
               </span>
             </div>
+            <p className="text-[11px] text-[#71717A] mt-1">
+              Setara{" "}
+              <strong className="text-[#18181B]">
+                Rp {((data.nonPcPerGram || 0) * 1000).toLocaleString("id-ID")} / kg
+              </strong>{" "}
+              (untuk doll, album, lightstick, dll.)
+            </p>
           </div>
         </CardContent>
       </div>

@@ -121,7 +121,12 @@ function normalizeBackendRequest(raw: Record<string, unknown>): BuyerAccountRequ
       ? statusRaw
       : "PENDING") as BuyerApprovalStatus,
     requestedAt: String(
-      raw.requestedAt ?? raw.requested_at ?? raw.submittedAt ?? raw.createdAt ?? new Date().toISOString(),
+      raw.approvalSubmittedAt ??
+        raw.requestedAt ??
+        raw.requested_at ??
+        raw.submittedAt ??
+        raw.createdAt ??
+        new Date().toISOString(),
     ),
     approvedBy: approvedByName,
     approvedAt: raw.approvedAt
@@ -129,11 +134,13 @@ function normalizeBackendRequest(raw: Record<string, unknown>): BuyerAccountRequ
       : raw.verifiedAt
         ? String(raw.verifiedAt)
         : null,
-    rejectReason: raw.rejectReason
-      ? String(raw.rejectReason)
-      : raw.reject_reason
-        ? String(raw.reject_reason)
-        : null,
+    rejectReason: raw.approvalRejectReason
+      ? String(raw.approvalRejectReason)
+      : raw.rejectReason
+        ? String(raw.rejectReason)
+        : raw.reject_reason
+          ? String(raw.reject_reason)
+          : null,
     avatarUrl: raw.image ? String(raw.image) : null,
   };
 }
@@ -250,8 +257,10 @@ function applyLocalFilter(
       return true;
     })
     .sort((a, b) => {
-      // Urutkan dari tanggal & waktu terbaru di urutan teratas
-      return new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime();
+      // Sesuai PRD Admin §6.12: tab PENDING diurutkan FIFO (terlama di atas), tab lain terbaru di atas
+      const timeA = new Date(a.requestedAt).getTime();
+      const timeB = new Date(b.requestedAt).getTime();
+      return filter?.status === "PENDING" ? timeA - timeB : timeB - timeA;
     });
 }
 
@@ -300,10 +309,11 @@ export async function getBuyerRequestsApi(
             : [];
     const items = rawList
       .map(normalizeBackendRequest)
-      .sort(
-        (a, b) =>
-          new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime(),
-      );
+      .sort((a, b) => {
+        const timeA = new Date(a.requestedAt).getTime();
+        const timeB = new Date(b.requestedAt).getTime();
+        return filter?.status === "PENDING" ? timeA - timeB : timeB - timeA;
+      });
 
     let stats = computeBuyerApprovalStats(items);
     if (statsRes && statsRes.ok) {
@@ -334,40 +344,24 @@ export async function verifyBuyerAccountApi(params: {
   rejectReason?: string;
   adminName?: string;
 }): Promise<{ source: "api" | "local" }> {
-  try {
-    const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/${params.id}/verify`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
-        ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
-      }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return { source: "api" };
-  } catch {
-    const all = loadLocalRequests();
-    const updated = all.map((item) => {
-      if (item.id !== params.id) return item;
-      if (params.action === "APPROVE") {
-        return {
-          ...item,
-          approvalStatus: "APPROVED" as const,
-          approvedBy: params.adminName || "Admin",
-          approvedAt: new Date().toISOString(),
-          rejectReason: null,
-        };
-      }
-      return {
-        ...item,
-        approvalStatus: "REJECTED" as const,
-        rejectReason: params.rejectReason || "Tidak ditemukan di grup LINE Ceciz",
-      };
-    });
-    saveLocalRequests(updated);
-    return { source: "local" };
+  const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/${params.id}/verify`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
+      ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memverifikasi akun buyer (HTTP ${res.status})`,
+    );
   }
+  return { source: "api" };
 }
 
 /**
@@ -379,41 +373,24 @@ export async function bulkVerifyBuyerAccountsApi(params: {
   rejectReason?: string;
   adminName?: string;
 }): Promise<{ source: "api" | "local" }> {
-  try {
-    const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/bulk-verify`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        buyerIds: params.ids,
-        status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
-        ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
-      }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return { source: "api" };
-  } catch {
-    const idSet = new Set(params.ids);
-    const all = loadLocalRequests();
-    const updated = all.map((item) => {
-      if (!idSet.has(item.id)) return item;
-      if (params.action === "APPROVE") {
-        return {
-          ...item,
-          approvalStatus: "APPROVED" as const,
-          approvedBy: params.adminName || "Admin",
-          approvedAt: new Date().toISOString(),
-          rejectReason: null,
-        };
-      }
-      return {
-        ...item,
-        approvalStatus: "REJECTED" as const,
-        rejectReason: params.rejectReason || "Tidak ditemukan di grup LINE Ceciz",
-      };
-    });
-    saveLocalRequests(updated);
-    return { source: "local" };
+  const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/bulk-verify`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      buyerIds: params.ids,
+      status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
+      ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memverifikasi akun buyer secara massal (HTTP ${res.status})`,
+    );
   }
+  return { source: "api" };
 }
 

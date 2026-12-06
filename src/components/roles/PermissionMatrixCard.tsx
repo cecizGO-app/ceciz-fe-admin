@@ -17,12 +17,9 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { cn } from "@/lib/utils";
 import type { ModulePermissionRow } from "@/types/roles";
 
 interface PermissionMatrixCardProps {
-  selectedRole?: "Operations Staff" | "Finance Staff";
-  onChangeRole?: (role: "Operations Staff" | "Finance Staff") => void;
   permissions: ModulePermissionRow[];
   onToggle: (
     moduleId: string,
@@ -33,8 +30,6 @@ interface PermissionMatrixCardProps {
 }
 
 export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
-  selectedRole = "Operations Staff",
-  onChangeRole,
   permissions,
   onToggle,
   onSave,
@@ -48,52 +43,17 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
             <CardTitle className="text-[17px] font-bold text-[#18181B] tracking-tight">
               Permission Matrix
             </CardTitle>
-            <span className="text-[11px] font-semibold text-[#EC4899] bg-[#FFF5FA] border border-[#FBCFE8] px-2 py-0.5 rounded-full">
-              {selectedRole}
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#EC4899] bg-[#FFF5FA] border border-[#FBCFE8] px-2.5 py-0.5 rounded-full">
+              <Shield className="w-3 h-3" />
+              Staff
             </span>
           </div>
           <CardDescription className="text-xs text-[#71717A] mt-0.5">
-            {selectedRole} · module-level permissions
+            Atur izin modul untuk role Staff (Owner selalu memiliki akses penuh ke seluruh sistem)
           </CardDescription>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Role Switcher Pill (Operations Staff vs Finance Staff) */}
-          {onChangeRole && (
-            <div className="flex items-center p-0.5 bg-[#FFF5FA] border border-[#FBCFE8]/80 rounded-[12px] shadow-2xs">
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onChangeRole("Operations Staff")}
-                className={cn(
-                  "rounded-[8px] px-3 h-7.5 text-xs font-semibold transition-all cursor-pointer",
-                  selectedRole === "Operations Staff"
-                    ? "bg-[#EC4899] text-white shadow-xs hover:bg-[#EC4899] hover:text-white"
-                    : "text-[#71717A] hover:text-[#18181B] hover:bg-transparent",
-                )}
-              >
-                <Shield className="w-3 h-3 mr-1" />
-                Operations Staff
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onChangeRole("Finance Staff")}
-                className={cn(
-                  "rounded-[8px] px-3 h-7.5 text-xs font-semibold transition-all cursor-pointer",
-                  selectedRole === "Finance Staff"
-                    ? "bg-[#EC4899] text-white shadow-xs hover:bg-[#EC4899] hover:text-white"
-                    : "text-[#71717A] hover:text-[#18181B] hover:bg-transparent",
-                )}
-              >
-                <Shield className="w-3 h-3 mr-1" />
-                Finance Staff
-              </Button>
-            </div>
-          )}
-
           <Button
             type="button"
             onClick={onSave}

@@ -24,6 +24,8 @@ import {
   getBatchByIdApi,
   getBatchFormOptionsApi,
   createManualPaymentApi,
+  mapFrontendMethodToBackend,
+  mapBackendPaymentToFrontend,
   lookupInvoiceApi,
   getPaymentsApi,
 } from "@/services";
@@ -633,26 +635,35 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
     };
 
     const adminNotes = `[Input Admin] ${keterangan.trim() || `Pembayaran manual batch ${selectedBatchCode}`}`;
+    const backendMethod = mapFrontendMethodToBackend(paymentMethod);
 
-    // Sinkronisasi ke backend jika tersedia
-    createManualPaymentApi({
-      batchCode: selectedBatchCode,
-      batchId: selectedBatchId || undefined,
-      buyerId: selectedBuyerId || undefined,
-      buyerName: finalBuyerName,
-      amount: nominal,
-      paymentMethod,
-      paymentDate,
-      paymentProofUrl: uploadedUrl,
-      notes: adminNotes,
-      status,
-      verificationStatus: status,
-    }).catch((apiErr) => {
-      console.warn("Backend manual payment sync warning (handled via local state):", apiErr);
-    });
+    try {
+      const created = await createManualPaymentApi({
+        batchCode: selectedBatchCode,
+        batchId: selectedBatchId || undefined,
+        buyerId: selectedBuyerId || undefined,
+        buyerName: finalBuyerName,
+        amount: nominal,
+        paymentMethod: backendMethod,
+        paymentDate,
+        paymentProofUrl: uploadedUrl,
+        notes: adminNotes,
+        status,
+        verificationStatus: status,
+      });
 
-    onAddPayment(newItem);
-    handleClose();
+      const mapped = created?.id
+        ? mapBackendPaymentToFrontend(created)
+        : newItem;
+      onAddPayment(mapped);
+      handleClose();
+    } catch (apiErr) {
+      setError(
+        apiErr instanceof Error
+          ? `Gagal menyimpan ke server: ${apiErr.message}`
+          : "Gagal menyimpan pembayaran manual ke server.",
+      );
+    }
   };
 
   return (

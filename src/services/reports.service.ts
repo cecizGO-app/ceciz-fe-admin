@@ -138,38 +138,82 @@ class ReportsService {
         }));
       }
       const rawTrend = Array.isArray(pd?.monthlyTrend)
-        ? pd.monthlyTrend
+        ? (pd.monthlyTrend as Array<Record<string, unknown>>)
         : Array.isArray(pd?.monthlyTrends)
-          ? pd.monthlyTrends
+          ? (pd.monthlyTrends as Array<Record<string, unknown>>)
           : [];
       if (rawTrend.length > 0) {
-        this.monthlyTrends = rawTrend;
+        this.monthlyTrends = rawTrend.map((t, idx) => ({
+          month: String(t.month ?? t.label ?? `Bln ${idx + 1}`),
+          revenue: Number(t.revenue ?? t.totalRevenue ?? 0) || 0,
+          profit: Number(t.netProfit ?? t.profit ?? 0) || 0,
+          marginPercent:
+            t.marginPercent != null ? Number(t.marginPercent) : undefined,
+        }));
       }
     }
 
     if (feesRes.status === "fulfilled") {
       const fd = feesRes.value?.data || feesRes.value;
-      const list = Array.isArray(fd?.records) ? fd.records : Array.isArray(fd) ? fd : [];
-      if (list.length > 0) {
-        this.adminFeePeriods = list.map((f: Record<string, unknown>) => ({
-          id: String(f.id),
-          periodName: String(f.periodName ?? "-"),
-          adminName: String(f.adminName ?? "-"),
-          batchCount: Number(f.batchCount ?? 0),
-          feeNyelem: Number(f.feeNyelem ?? 0),
-          feeRekap: Number(f.feeRekap ?? 0),
-          totalFee: Number(f.totalFee ?? Number(f.feeNyelem ?? 0) + Number(f.feeRekap ?? 0)),
-          notes: String(f.notes ?? ""),
-        }));
-      }
+      const list = Array.isArray(fd?.items)
+        ? fd.items
+        : Array.isArray(fd?.records)
+          ? fd.records
+          : Array.isArray(fd)
+            ? fd
+            : [];
+      this.adminFeePeriods = list.map((f: Record<string, unknown>) => ({
+        id: String(f.id ?? ""),
+        periodName: String(f.periodName ?? "-"),
+        adminName: String(f.adminName ?? "-"),
+        startDate: String(f.startDate ?? "").split("T")[0],
+        endDate: String(f.endDate ?? "").split("T")[0],
+        batchCount: Number(f.batchCount ?? 0),
+        feeNyelem: Number(f.feeNyelem ?? 0),
+        feeRekap: Number(f.feeRekap ?? 0),
+        totalFee: Number(f.totalFee ?? Number(f.feeNyelem ?? 0) + Number(f.feeRekap ?? 0)),
+        notes: String(f.notes ?? ""),
+      }));
     }
 
     if (paySummaryRes.status === "fulfilled") {
       const sd = paySummaryRes.value?.data || paySummaryRes.value;
-      const methods = Array.isArray(sd?.methods) ? sd.methods : Array.isArray(sd) ? sd : [];
-      if (methods.length > 0) {
-        this.paymentMethodSummaries = methods;
-      }
+      const methods = Array.isArray(sd?.methods)
+        ? (sd.methods as Array<Record<string, unknown>>)
+        : Array.isArray(sd)
+          ? (sd as Array<Record<string, unknown>>)
+          : [];
+      const grandTotal = methods.reduce(
+        (sum, m) => sum + (Number(m.totalAmount ?? m.amount ?? 0) || 0),
+        0,
+      );
+      this.paymentMethodSummaries = methods.map((m, idx) => {
+        const rawMethod = String(m.method ?? m.paymentMethod ?? "LAINNYA");
+        const amount = Number(m.totalAmount ?? m.amount ?? 0) || 0;
+        const count = Number(m.paymentCount ?? m.count ?? m.transactionCount ?? 0) || 0;
+        const computedShare =
+          grandTotal > 0 ? Math.round((amount / grandTotal) * 100) : 0;
+        const rawLast = m.lastPaymentTime ?? m.lastPaymentAt ?? m.updatedAt;
+        let formattedLast = "-";
+        if (rawLast) {
+          const parsed = new Date(String(rawLast));
+          formattedLast = !isNaN(parsed.getTime())
+            ? parsed.toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+            : String(rawLast);
+        }
+        return {
+          id: String(m.id ?? `${rawMethod}-${idx}`),
+          method: rawMethod,
+          paymentCount: count,
+          totalAmount: amount,
+          sharePercent: Number(m.sharePercent ?? m.percentage ?? computedShare) || 0,
+          lastPaymentTime: formattedLast,
+        };
+      });
     }
 
     return {
@@ -210,59 +254,67 @@ class ReportsService {
     return this.adminFeePeriods;
   }
 
-  addAdminFeePeriod(
+  async addAdminFeePeriodAsync(
     data: Omit<AdminFeePeriodRecord, "id">,
-  ): AdminFeePeriodRecord {
-    const newItem: AdminFeePeriodRecord = {
-      ...data,
-      id: `fee-${Date.now()}`,
-    };
-    this.adminFeePeriods = [newItem, ...this.adminFeePeriods];
-
-    fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees`, {
+  ): Promise<AdminFeePeriodRecord> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         periodName: data.periodName,
         adminName: data.adminName,
+        startDate: data.startDate || undefined,
+        endDate: data.endDate || undefined,
         batchCount: data.batchCount,
         feeNyelem: data.feeNyelem,
         feeRekap: data.feeRekap,
         notes: data.notes || undefined,
       }),
-    }).catch(() => {});
-
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error?.message || json?.message || `Gagal menyimpan fee admin (HTTP ${res.status})`);
+    }
+    const created = json?.data || {};
+    const newItem: AdminFeePeriodRecord = {
+      ...data,
+      id: String(created.id ?? `fee-${Date.now()}`),
+    };
+    this.adminFeePeriods = [newItem, ...this.adminFeePeriods];
     return newItem;
   }
 
-  updateAdminFeePeriod(
+  async updateAdminFeePeriodAsync(
     id: string,
     patch: Partial<AdminFeePeriodRecord>,
-  ): AdminFeePeriodRecord | undefined {
-    this.adminFeePeriods = this.adminFeePeriods.map((item) =>
-      item.id === id ? { ...item, ...patch } : item,
-    );
-
-    fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees/${id}`, {
+  ): Promise<AdminFeePeriodRecord | undefined> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees/${id}`, {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
-    }).catch(() => {});
-
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error?.message || json?.message || `Gagal memperbarui fee admin (HTTP ${res.status})`);
+    }
+    this.adminFeePeriods = this.adminFeePeriods.map((item) =>
+      item.id === id ? { ...item, ...patch } : item,
+    );
     return this.adminFeePeriods.find((item) => item.id === id);
   }
 
-  deleteAdminFeePeriod(id: string): void {
-    this.adminFeePeriods = this.adminFeePeriods.filter(
-      (item) => item.id !== id,
-    );
-
-    fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees/${id}`, {
+  async deleteAdminFeePeriodAsync(id: string): Promise<void> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/reports/admin-fees/${id}`, {
       method: "DELETE",
       credentials: "include",
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error?.message || json?.message || `Gagal menghapus fee admin (HTTP ${res.status})`);
+    }
+    this.adminFeePeriods = this.adminFeePeriods.filter((item) => item.id !== id);
   }
 
   getPaymentMethodSummaries(): PaymentMethodSummary[] {
@@ -301,12 +353,11 @@ class ReportsService {
       Math.min(100, Number(formData.adminBSplit) || 0),
     );
 
-    const tabunganGO =
-      labaBersih > 0 ? Math.round((labaBersih * savingsPct) / 100) : 0;
-    const baseForAdmins = Math.max(0, labaBersih - tabunganGO);
-
-    const gajiAdminA = Math.round((baseForAdmins * adminAPct) / 100);
-    const gajiAdminB = Math.round((baseForAdmins * adminBPct) / 100);
+    // Selaras dengan rumus backend: pembagian dihitung langsung dari labaBersih (netProfit)
+    const positiveBase = Math.max(0, labaBersih);
+    const tabunganGO = Math.round((positiveBase * savingsPct) / 100);
+    const gajiAdminA = Math.round((positiveBase * adminAPct) / 100);
+    const gajiAdminB = Math.round((positiveBase * adminBPct) / 100);
 
     return {
       totalPackingExpense,
@@ -320,32 +371,11 @@ class ReportsService {
     };
   }
 
-  saveProfitPeriod(
+  async saveProfitPeriodAsync(
     formData: ProfitPeriodFormData,
     summary: ProfitPeriodSummary,
-  ): ProfitPeriodHistoryItem {
-    const selectedBatches = this.batches.filter((b) =>
-      formData.selectedBatchIds.includes(b.id),
-    );
-    const batchLabels = selectedBatches.map((b) => b.batchNumber);
-
-    const newItem: ProfitPeriodHistoryItem = {
-      id: `hist-${Date.now()}`,
-      periodName: formData.periodName || "Periode Baru",
-      startDate: formData.startDate,
-      endDate: formData.endDate,
-      dateRange: `${formData.startDate} s/d ${formData.endDate}`,
-      batches: batchLabels.length > 0 ? batchLabels : ["Custom"],
-      pemasukan: summary.totalLabaBatch,
-      modal: summary.totalModal,
-      labaBersih: summary.labaBersih,
-      notes: formData.periodNotes || formData.otherExpenseNotes || "-",
-      createdAt: new Date().toISOString(),
-    };
-
-    this.history = [newItem, ...this.history];
-
-    fetch(`${BASE_URL}/api/v1/admin/reports/profit/periods`, {
+  ): Promise<ProfitPeriodHistoryItem> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/reports/profit/periods`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -362,18 +392,45 @@ class ReportsService {
         goSavingsPercent: formData.savingsPercent,
         notes: formData.periodNotes || null,
       }),
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error?.message || json?.message || `Gagal menyimpan periode laba (HTTP ${res.status})`);
+    }
+    const saved = json?.data || {};
+    const selectedBatches = this.batches.filter((b) =>
+      formData.selectedBatchIds.includes(b.id),
+    );
+    const batchLabels = selectedBatches.map((b) => b.batchNumber);
 
+    const newItem: ProfitPeriodHistoryItem = {
+      id: String(saved.id ?? `hist-${Date.now()}`),
+      periodName: formData.periodName || "Periode Baru",
+      startDate: formData.startDate,
+      endDate: formData.endDate,
+      dateRange: `${formData.startDate} s/d ${formData.endDate}`,
+      batches: batchLabels.length > 0 ? batchLabels : ["Custom"],
+      pemasukan: summary.totalLabaBatch,
+      modal: summary.totalModal,
+      labaBersih: summary.labaBersih,
+      notes: formData.periodNotes || formData.otherExpenseNotes || "-",
+      createdAt: String(saved.createdAt ?? new Date().toISOString()),
+    };
+
+    this.history = [newItem, ...this.history];
     return newItem;
   }
 
-  deleteHistoryItem(id: string): void {
-    this.history = this.history.filter((item) => item.id !== id);
-
-    fetch(`${BASE_URL}/api/v1/admin/reports/profit/periods/${id}`, {
+  async deleteHistoryItemAsync(id: string): Promise<void> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/reports/profit/periods/${id}`, {
       method: "DELETE",
       credentials: "include",
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.error?.message || json?.message || `Gagal menghapus riwayat periode (HTTP ${res.status})`);
+    }
+    this.history = this.history.filter((item) => item.id !== id);
   }
 }
 

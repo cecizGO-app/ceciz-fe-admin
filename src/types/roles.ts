@@ -2,7 +2,7 @@ export interface StaffUser {
   id: string;
   name: string;
   email: string;
-  role: "Owner" | "Operations Staff" | "Finance Staff";
+  role: "Owner" | "Staff";
   status: "Active" | "Disabled";
   lastActive: string;
   avatarInitials: string;

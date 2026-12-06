@@ -3,9 +3,14 @@ import { initialTaxStats, initialTaxInvoices } from "@/mocks/mockTaxData";
 import {
   getTaxStatsApi,
   getTaxInvoicesApi,
+  getTaxInvoiceDetailApi,
+  getTaxPaymentsApi,
   verifyTaxPaymentApi,
   releaseTaxApi,
+  waiveTaxPenaltyApi,
+  updateTaxInvoiceApi,
   type BackendTaxInvoiceWithMeta,
+  type BackendTaxPaymentSummary,
 } from "@/services/tax.service";
 import type { TaxReleaseRequestPayload } from "@/components/tax/ReleaseTaxWizardModal";
 import type {
@@ -21,33 +26,65 @@ export function useTaxInvoices() {
   const [invoices, setInvoices] = useState<BackendTaxInvoiceWithMeta[]>(initialTaxInvoices);
   const [stats, setStats] = useState<TaxStats>(initialTaxStats);
 
+  const enrichInvoicesWithPayments = (
+    list: BackendTaxInvoiceWithMeta[],
+    payments: BackendTaxPaymentSummary[],
+  ): BackendTaxInvoiceWithMeta[] => {
+    if (payments.length === 0) return list;
+    const byInvoice = new Map<string, BackendTaxPaymentSummary>();
+    for (const p of payments) {
+      const existing = byInvoice.get(p.taxInvoiceId);
+      // Prioritaskan payment berstatus PENDING agar tombol approve/reject selalu mengarah ke bukti terbaru yg menunggu verifikasi
+      if (!existing || p.status === "PENDING") {
+        byInvoice.set(p.taxInvoiceId, p);
+      }
+    }
+    return list.map((inv) => {
+      const matched = byInvoice.get(inv.id);
+      if (!matched) return inv;
+      return {
+        ...inv,
+        backendPaymentId: inv.backendPaymentId || matched.id,
+        proofImageUrl: inv.proofImageUrl || matched.proofImageUrl,
+        hasProof: inv.hasProof || Boolean(matched.proofImageUrl),
+        paymentMethod: inv.paymentMethod || matched.paymentMethod,
+        bankName: inv.bankName || matched.paymentMethod,
+      };
+    });
+  };
+
   const refreshTaxData = useCallback(async () => {
-    const [statsRes, invoicesRes] = await Promise.allSettled([
+    const [statsRes, invoicesRes, paymentsRes] = await Promise.allSettled([
       getTaxStatsApi(),
       getTaxInvoicesApi(),
+      getTaxPaymentsApi(),
     ]);
     if (statsRes.status === "fulfilled") {
       setStats(statsRes.value);
     }
     if (invoicesRes.status === "fulfilled") {
-      setInvoices(invoicesRes.value);
+      const payments = paymentsRes.status === "fulfilled" ? paymentsRes.value : [];
+      setInvoices(enrichInvoicesWithPayments(invoicesRes.value, payments));
     }
   }, []);
 
   // Sinkronkan data Tagihan Tax live dari backend saat pertama dimuat
   useEffect(() => {
     let active = true;
-    Promise.allSettled([getTaxStatsApi(), getTaxInvoicesApi()]).then(
-      ([statsRes, invoicesRes]) => {
-        if (!active) return;
-        if (statsRes.status === "fulfilled") {
-          setStats(statsRes.value);
-        }
-        if (invoicesRes.status === "fulfilled" && invoicesRes.value.length > 0) {
-          setInvoices(invoicesRes.value);
-        }
-      },
-    );
+    Promise.allSettled([
+      getTaxStatsApi(),
+      getTaxInvoicesApi(),
+      getTaxPaymentsApi(),
+    ]).then(([statsRes, invoicesRes, paymentsRes]) => {
+      if (!active) return;
+      if (statsRes.status === "fulfilled") {
+        setStats(statsRes.value);
+      }
+      if (invoicesRes.status === "fulfilled") {
+        const payments = paymentsRes.status === "fulfilled" ? paymentsRes.value : [];
+        setInvoices(enrichInvoicesWithPayments(invoicesRes.value, payments));
+      }
+    });
     return () => {
       active = false;
     };
@@ -209,9 +246,16 @@ export function useTaxInvoices() {
     });
   };
 
-  const handleOpenDetail = (item: TaxInvoiceItem) => {
+  const handleOpenDetail = async (item: TaxInvoiceItem) => {
     setSelectedItem(item);
     setDetailModalOpen(true);
+    try {
+      const full = await getTaxInvoiceDetailApi(item.id);
+      setSelectedItem(full);
+      setInvoices((prev) => prev.map((inv) => (inv.id === full.id ? { ...inv, ...full } : inv)));
+    } catch {
+      // Tetap tampilkan ringkasan jika detail tidak tersedia
+    }
   };
 
   const handleOpenEdit = (item: TaxInvoiceItem) => {
@@ -219,80 +263,88 @@ export function useTaxInvoices() {
     setEditModalOpen(true);
   };
 
-  const handleSaveEdit = (updatedItem: TaxInvoiceItem) => {
-    const updatedList = invoices.map((i) =>
-      i.id === updatedItem.id ? updatedItem : i,
-    );
-    setInvoices(updatedList);
-
-    const unpaid = updatedList.filter(
-      (i) => i.status === "Unpaid" || i.status === "Overdue",
-    );
-    const pending = updatedList.filter((i) => i.status === "Pending");
-    const approved = updatedList.filter((i) => i.status === "Approved");
-
-    setStats((prev) => ({
-      ...prev,
-      unpaidCount: unpaid.length,
-      unpaidAmount: unpaid.reduce((sum, i) => sum + i.totalAmount, 0),
-      pendingCount: pending.length,
-      paidAmount: approved.reduce((sum, i) => sum + i.totalAmount, 0),
-    }));
-
-    if (selectedItem?.id === updatedItem.id) {
-      setSelectedItem(updatedItem);
-    }
-
-    showToast(
-      "success",
-      `Tagihan invoice ${updatedItem.id} (${updatedItem.buyerName}) berhasil diperbarui!`,
-    );
-  };
-
-  const handleApprove = (target: TaxInvoiceItem) => {
-    const metaTarget = target as BackendTaxInvoiceWithMeta;
-    if (metaTarget.backendPaymentId) {
-      verifyTaxPaymentApi(metaTarget.backendPaymentId, {
-        status: "APPROVED",
-      }).catch(() => {});
-    }
-
-    setInvoices((prev) =>
-      prev.map((i) =>
-        i.id === target.id
-          ? {
-              ...i,
-              status: "Approved",
-              proofStatus: "verified_bca",
-              bankName: i.bankName || "BCA",
-            }
-          : i,
-      ),
-    );
-
-    setStats((prev) => ({
-      ...prev,
-      pendingCount: Math.max(0, prev.pendingCount - 1),
-      paidAmount: prev.paidAmount + target.totalAmount,
-    }));
-
-    if (selectedItem?.id === target.id) {
-      setSelectedItem((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "Approved",
-              proofStatus: "verified_bca",
-              bankName: prev.bankName || "BCA",
-            }
-          : null,
+  const handleSaveEdit = async (updatedItem: TaxInvoiceItem) => {
+    try {
+      await updateTaxInvoiceApi(updatedItem.id, {
+        deadlinePayment: updatedItem.rawDeadline || undefined,
+        notes: updatedItem.notes,
+        totalTax: updatedItem.totalAmount,
+      });
+      await refreshTaxData();
+      if (selectedItem?.id === updatedItem.id) {
+        setSelectedItem(updatedItem);
+      }
+      showToast(
+        "success",
+        `Tagihan invoice ${updatedItem.invoiceNumber || updatedItem.id} berhasil diperbarui di server!`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan perubahan tagihan tax ke server.",
       );
     }
+  };
 
-    showToast(
-      "success",
-      `Pembayaran invoice ${target.id} (${target.buyerName}) berhasil disetujui!`,
-    );
+  const resolvePaymentIdForInvoice = async (target: TaxInvoiceItem): Promise<string | undefined> => {
+    const metaTarget = target as BackendTaxInvoiceWithMeta;
+    if (metaTarget.backendPaymentId) return metaTarget.backendPaymentId;
+    try {
+      const detail = await getTaxInvoiceDetailApi(target.id);
+      if (detail.backendPaymentId) return detail.backendPaymentId;
+    } catch {
+      // Fallback ke daftar payments
+    }
+    try {
+      const payments = await getTaxPaymentsApi();
+      const pending = payments.find(
+        (p) => p.taxInvoiceId === target.id && p.status === "PENDING",
+      );
+      return pending?.id || payments.find((p) => p.taxInvoiceId === target.id)?.id;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const handleApprove = async (target: TaxInvoiceItem) => {
+    const paymentId = await resolvePaymentIdForInvoice(target);
+    if (!paymentId) {
+      showToast(
+        "error",
+        "ID pembayaran tax belum ditemukan di server untuk invoice ini.",
+      );
+      return;
+    }
+
+    try {
+      await verifyTaxPaymentApi(paymentId, { status: "APPROVED" });
+      await refreshTaxData();
+      if (selectedItem?.id === target.id) {
+        setSelectedItem((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "Approved",
+                proofStatus: "verified_bca",
+                bankName: prev.bankName || "BCA",
+              }
+            : null,
+        );
+      }
+      showToast(
+        "success",
+        `Pembayaran invoice ${target.invoiceNumber || target.id} (${target.buyerName}) berhasil disetujui!`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error
+          ? `Gagal menyetujui pembayaran tax: ${err.message}`
+          : "Gagal menyetujui pembayaran tax di server.",
+      );
+    }
   };
 
   const handleOpenReject = (target: TaxInvoiceItem) => {
@@ -300,54 +352,48 @@ export function useTaxInvoices() {
     setRejectModalOpen(true);
   };
 
-  const handleConfirmReject = (reason: string) => {
+  const handleConfirmReject = async (reason: string) => {
     if (!rejectItem) return;
+    const paymentId = await resolvePaymentIdForInvoice(rejectItem);
+    if (!paymentId) {
+      showToast(
+        "error",
+        "ID pembayaran tax belum ditemukan di server untuk ditolak.",
+      );
+      return;
+    }
 
-    const metaTarget = rejectItem as BackendTaxInvoiceWithMeta;
-    if (metaTarget.backendPaymentId) {
-      verifyTaxPaymentApi(metaTarget.backendPaymentId, {
+    try {
+      await verifyTaxPaymentApi(paymentId, {
         status: "REJECTED",
         rejectReason: reason,
-      }).catch(() => {});
-    }
-
-    setInvoices((prev) =>
-      prev.map((i) =>
-        i.id === rejectItem.id
-          ? {
-              ...i,
-              status: "Unpaid",
-              hasProof: false,
-              proofStatus: "none",
-              notes: `Bukti ditolak: ${reason}`,
-            }
-          : i,
-      ),
-    );
-
-    setStats((prev) => ({
-      ...prev,
-      pendingCount: Math.max(0, prev.pendingCount - 1),
-    }));
-
-    if (selectedItem?.id === rejectItem.id) {
-      setSelectedItem((prev) =>
-        prev
-          ? {
-              ...prev,
-              status: "Unpaid",
-              hasProof: false,
-              proofStatus: "none",
-              notes: `Bukti ditolak: ${reason}`,
-            }
-          : null,
+      });
+      await refreshTaxData();
+      if (selectedItem?.id === rejectItem.id) {
+        setSelectedItem((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "Unpaid",
+                hasProof: false,
+                proofStatus: "none",
+                notes: `Bukti ditolak: ${reason}`,
+              }
+            : null,
+        );
+      }
+      showToast(
+        "error",
+        `Bukti transfer ${rejectItem.invoiceNumber || rejectItem.id} ditolak. Status dikembalikan ke Unpaid.`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error
+          ? `Gagal menolak pembayaran tax: ${err.message}`
+          : "Gagal menolak pembayaran tax di server.",
       );
     }
-
-    showToast(
-      "error",
-      `Bukti transfer ${rejectItem.id} ditolak. Status dikembalikan ke Unpaid.`,
-    );
   };
 
   const handleOpenWaive = (target: TaxInvoiceItem) => {
@@ -355,37 +401,35 @@ export function useTaxInvoices() {
     setWaiveModalOpen(true);
   };
 
-  const handleConfirmWaive = (reason: string) => {
+  const handleConfirmWaive = async (reason: string) => {
     if (!waiveItem) return;
 
-    setInvoices((prev) =>
-      prev.map((i) =>
-        i.id === waiveItem.id
-          ? {
-              ...i,
-              penaltyWaived: true,
-              penaltyWaiveReason: reason,
-            }
-          : i,
-      ),
-    );
-
-    if (selectedItem?.id === waiveItem.id) {
-      setSelectedItem((prev) =>
-        prev
-          ? {
-              ...prev,
-              penaltyWaived: true,
-              penaltyWaiveReason: reason,
-            }
-          : null,
+    try {
+      await waiveTaxPenaltyApi(waiveItem.id, reason);
+      await refreshTaxData();
+      if (selectedItem?.id === waiveItem.id) {
+        setSelectedItem((prev) =>
+          prev
+            ? {
+                ...prev,
+                penaltyWaived: true,
+                penaltyWaiveReason: reason,
+              }
+            : null,
+        );
+      }
+      showToast(
+        "success",
+        `Denda keterlambatan pada ${waiveItem.invoiceNumber || waiveItem.id} berhasil di-waive dan dicatat di AuditLog.`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error
+          ? err.message
+          : "Gagal melakukan waive denda tax di server.",
       );
     }
-
-    showToast(
-      "success",
-      `Denda keterlambatan pada ${waiveItem.id} berhasil di-waive (${reason}).`,
-    );
   };
 
   const handleSuccessRelease = async (payload: TaxReleaseRequestPayload) => {
@@ -394,6 +438,9 @@ export function useTaxInvoices() {
         releaseName: payload.releaseName,
         releasePeriod: payload.releasePeriod,
         deadlinePayment: payload.deadlinePayment,
+        maxCheckoutDate: payload.maxCheckoutDate,
+        notes: payload.notes,
+        itemWeights: payload.itemWeights,
       });
       await refreshTaxData();
       setCurrentPage(1);

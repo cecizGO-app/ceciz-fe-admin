@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState, useMemo } from "react";
+import { useNavigate } from "react-router";
 import { Search, Menu, LogOut, ShieldCheck, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,9 +22,46 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   onToggleSidebar,
 }) => {
+  const navigate = useNavigate();
+  const [quickSearch, setQuickSearch] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+
   const isOwner = userRole === "owner";
-  const displayName = userName || (isOwner ? "Nadia A." : "Salsa R.");
-  const displayInitial = userInitial || (isOwner ? "NA" : "SR");
+  const displayName = userName || (isOwner ? "Aurel (Owner)" : "Staff");
+  const displayInitial = userInitial || (isOwner ? "A" : "S");
+
+  const quickNavItems = useMemo(() => {
+    const all = [
+      { label: "Dashboard", path: "/dashboard", keywords: "home overview kurs", ownerOnly: false },
+      { label: "Batch & Harga", path: "/batches", keywords: "batch hitung kalkulasi ch kr jp th ina", ownerOnly: false },
+      { label: "Tambah Batch Baru", path: "/batches/new", keywords: "buat batch input baru", ownerOnly: true },
+      { label: "Persetujuan Akun Buyer", path: "/buyer-approvals", keywords: "buyer approval acc line go 1 go 2", ownerOnly: false },
+      { label: "Verifikasi Pembayaran", path: "/verification", keywords: "bayar bukti transfer approve reject", ownerOnly: true },
+      { label: "Invoice Admin", path: "/invoices", keywords: "invoice tagihan batch denda waive", ownerOnly: true },
+      { label: "Tracking Barang", path: "/tracking", keywords: "tracking resi wh box kirim", ownerOnly: false },
+      { label: "Tagihan Tax", path: "/tax", keywords: "tax pajak multi batch rilis", ownerOnly: true },
+      { label: "Tagihan PC Multi-Batch", path: "/tagihan-pc", keywords: "wh invoice tagihan pc proporsional gudang", ownerOnly: true },
+      { label: "PO Album", path: "/po-album", keywords: "po album dp fp", ownerOnly: true },
+      { label: "Cashflow Manual", path: "/cashflow", keywords: "kas duit pemasukan pengeluaran", ownerOnly: true },
+      { label: "Laporan Keuangan", path: "/reports", keywords: "laporan laba gaji admin rekap export", ownerOnly: true },
+      { label: "Settings", path: "/settings", keywords: "pengaturan kurs rate fee denda cs", ownerOnly: true },
+      { label: "Roles & Permissions", path: "/roles-permissions", keywords: "staff role akses izin", ownerOnly: true },
+      { label: "Audit Log", path: "/audit-log", keywords: "log riwayat audit keamanan", ownerOnly: true },
+    ];
+    return all.filter((item) => isOwner || !item.ownerOnly);
+  }, [isOwner]);
+
+  const searchMatches = useMemo(() => {
+    const q = quickSearch.trim().toLowerCase();
+    if (!q) return [];
+    return quickNavItems
+      .filter(
+        (it) =>
+          it.label.toLowerCase().includes(q) ||
+          it.keywords.toLowerCase().includes(q),
+      )
+      .slice(0, 6);
+  }, [quickSearch, quickNavItems]);
 
   return (
     <header className="h-16 bg-white border-b border-[#FBCFE8]/40 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
@@ -51,14 +89,51 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Center: Search input */}
+      {/* Center: Quick Navigation Search input */}
       <div className="relative w-44 sm:w-72 md:w-84 max-w-full hidden sm:block">
         <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <Input
           type="text"
-          placeholder="Cari batch, buyer, tracking..."
+          value={quickSearch}
+          onChange={(e) => setQuickSearch(e.target.value)}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && searchMatches.length > 0) {
+              navigate(searchMatches[0].path);
+              setQuickSearch("");
+              setSearchFocused(false);
+            }
+          }}
+          placeholder="Cari menu: batch, buyer, tax, tracking..."
           className="w-full h-10 pl-9 pr-4 rounded-[12px] border border-[#FBCFE8]/80 bg-[#FFF5FA] text-xs text-[#18181B] placeholder-[#71717A] focus-visible:border-[#EC4899] focus-visible:ring-[#EC4899]/20"
         />
+        {searchFocused && quickSearch.trim() && (
+          <div className="absolute left-0 right-0 top-11 z-40 rounded-[14px] border border-[#FBCFE8] bg-white shadow-lg overflow-hidden py-1">
+            {searchMatches.length === 0 ? (
+              <div className="px-3.5 py-2.5 text-xs text-[#71717A]">
+                Tidak ada menu yang cocok dengan &ldquo;{quickSearch}&rdquo;
+              </div>
+            ) : (
+              searchMatches.map((m) => (
+                <button
+                  key={m.path}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    navigate(m.path);
+                    setQuickSearch("");
+                    setSearchFocused(false);
+                  }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-[#18181B] hover:bg-[#FFF5FA] hover:text-[#EC4899] flex items-center justify-between cursor-pointer"
+                >
+                  <span>{m.label}</span>
+                  <span className="text-[10px] text-[#A1A1AA] font-mono">{m.path}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right Controls: Role Switcher & Notification & User Profile */}

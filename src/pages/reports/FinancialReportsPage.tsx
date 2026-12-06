@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { FileSpreadsheet, FileText, Check } from "lucide-react";
+import { FileSpreadsheet, FileText, Check, AlertCircle } from "lucide-react";
+import * as XLSX from "xlsx";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -33,28 +36,34 @@ export const FinancialReportsPage: React.FC = () => {
   const [batchFilter, setBatchFilter] = useState("ALL");
 
   // Toast feedback
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (text: string, type: "success" | "error" = "success") => {
+    setToast({ type, text });
     setTimeout(() => {
-      setToastMessage(null);
-    }, 3000);
+      setToast(null);
+    }, 3500);
   };
 
-  // Form input data for Laba per Periode (populated initially with screenshot data)
+  // Default form dates mengikuti bulan berjalan (tanpa data mock hardcoded)
+  const now = new Date();
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const monthEnd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(),
+  ).padStart(2, "0")}`;
+
   const [formData, setFormData] = useState<ProfitPeriodFormData>({
-    periodName: "TAX 1-3",
-    startDate: "2026-09-01",
-    endDate: "2026-09-30",
-    selectedBatchIds: ["batch-ch-022", "batch-kr-017"],
-    packingExpense: 304506,
-    otherExpense: 57697,
-    otherExpenseNotes: "desain logo commis",
-    adminASplit: 80,
+    periodName: "",
+    startDate: monthStart,
+    endDate: monthEnd,
+    selectedBatchIds: [],
+    packingExpense: 0,
+    otherExpense: 0,
+    otherExpenseNotes: "",
+    adminASplit: 70,
     adminBSplit: 20,
-    savingsPercent: 0,
+    savingsPercent: 10,
     periodNotes: "",
   });
 
@@ -92,6 +101,43 @@ export const FinancialReportsPage: React.FC = () => {
     };
   }, []);
 
+  // Filter aktif untuk Batch & Riwayat Laba GO
+  const filteredAvailableBatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return availableBatches.filter((b) => {
+      if (countryFilter !== "ALL" && b.countryCode !== countryFilter) return false;
+      if (batchFilter !== "ALL" && b.batchNumber !== batchFilter && b.id !== batchFilter) return false;
+      if (q && !b.batchNumber.toLowerCase().includes(q) && !b.countryCode.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [availableBatches, countryFilter, batchFilter, searchQuery]);
+
+  const filteredHistory = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return history.filter((h) => {
+      if (periodFilter !== "ALL" && !h.periodName.toLowerCase().includes(periodFilter.toLowerCase()) && !h.dateRange.includes(periodFilter)) {
+        return false;
+      }
+      if (countryFilter !== "ALL" && !h.batches.some((b) => b.toUpperCase().startsWith(countryFilter))) {
+        return false;
+      }
+      if (batchFilter !== "ALL" && !h.batches.some((b) => b.toUpperCase().includes(batchFilter.toUpperCase()))) {
+        return false;
+      }
+      if (
+        q &&
+        !h.periodName.toLowerCase().includes(q) &&
+        !h.notes.toLowerCase().includes(q) &&
+        !h.batches.some((b) => b.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [history, searchQuery, periodFilter, countryFilter, batchFilter]);
+
   // Live calculation preview for Laba GO
   const summary = useMemo(() => {
     return reportsService.calculateSummary(formData, availableBatches);
@@ -107,94 +153,188 @@ export const FinancialReportsPage: React.FC = () => {
 
   const handleSavePeriod = async () => {
     if (!formData.periodName.trim()) {
-      showToast("Mohon masukkan nama periode terlebih dahulu");
+      showToast("Mohon masukkan nama periode terlebih dahulu", "error");
       return;
     }
     if (formData.selectedBatchIds.length === 0) {
-      showToast("Pilih minimal satu batch untuk dihitung labanya");
+      showToast("Pilih minimal satu batch untuk dihitung labanya", "error");
       return;
     }
 
     setIsSaving(true);
-    setTimeout(() => {
-      const savedItem = reportsService.saveProfitPeriod(formData, summary);
+    try {
+      const savedItem = await reportsService.saveProfitPeriodAsync(formData, summary);
       setHistory(reportsService.getProfitHistory());
-      setIsSaving(false);
+      showToast(`Periode "${savedItem.periodName}" berhasil disimpan ke database!`);
+    } catch (err) {
       showToast(
-        `Periode "${savedItem.periodName}" berhasil disimpan ke riwayat!`,
+        err instanceof Error ? err.message : "Gagal menyimpan periode laba ke server.",
+        "error",
       );
-    }, 400);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDeleteHistory = (id: string) => {
-    reportsService.deleteHistoryItem(id);
-    setHistory(reportsService.getProfitHistory());
-    showToast("Riwayat periode dihapus.");
+  const handleDeleteHistory = async (id: string) => {
+    try {
+      await reportsService.deleteHistoryItemAsync(id);
+      setHistory(reportsService.getProfitHistory());
+      showToast("Riwayat periode dihapus dari database.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal menghapus riwayat periode.",
+        "error",
+      );
+    }
   };
 
-  const handleAddAdminPeriod = (data: Omit<AdminFeePeriodRecord, "id">) => {
-    const newItem = reportsService.addAdminFeePeriod(data);
-    setAdminFeePeriods(reportsService.getAdminFeePeriods());
-    showToast(`Periode fee untuk "${newItem.adminName}" berhasil ditambahkan!`);
+  const handleAddAdminPeriod = async (data: Omit<AdminFeePeriodRecord, "id">) => {
+    try {
+      const newItem = await reportsService.addAdminFeePeriodAsync(data);
+      setAdminFeePeriods(reportsService.getAdminFeePeriods());
+      showToast(`Periode fee untuk "${newItem.adminName}" berhasil disimpan!`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal menambah periode fee admin.",
+        "error",
+      );
+    }
   };
 
-  const handleUpdateAdminPeriod = (
+  const handleUpdateAdminPeriod = async (
     id: string,
     data: Partial<AdminFeePeriodRecord>,
   ) => {
-    reportsService.updateAdminFeePeriod(id, data);
-    setAdminFeePeriods(reportsService.getAdminFeePeriods());
-    showToast(`Periode fee "${data.periodName || id}" berhasil diperbarui!`);
+    try {
+      await reportsService.updateAdminFeePeriodAsync(id, data);
+      setAdminFeePeriods(reportsService.getAdminFeePeriods());
+      showToast(`Periode fee "${data.periodName || id}" berhasil diperbarui!`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal memperbarui periode fee admin.",
+        "error",
+      );
+    }
   };
 
-  const handleDeleteAdminPeriod = (id: string) => {
-    reportsService.deleteAdminFeePeriod(id);
-    setAdminFeePeriods(reportsService.getAdminFeePeriods());
-    showToast("Periode fee admin dihapus.");
+  const handleDeleteAdminPeriod = async (id: string) => {
+    try {
+      await reportsService.deleteAdminFeePeriodAsync(id);
+      setAdminFeePeriods(reportsService.getAdminFeePeriods());
+      showToast("Periode fee admin dihapus.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal menghapus periode fee admin.",
+        "error",
+      );
+    }
   };
 
   const handleExportXLSX = () => {
-    const rows: string[][] =
-      activeTab === "gaji-admin"
-        ? [
-            ["Periode", "Admin", "Jumlah Batch", "Fee Nyelem", "Fee Rekap", "Total Fee", "Catatan"],
-            ...adminFeePeriods.map((r) => [
-              r.periodName,
-              r.adminName,
-              String(r.batchCount),
-              String(r.feeNyelem),
-              String(r.feeRekap),
-              String(r.totalFee),
-              r.notes || "-",
-            ]),
-          ]
-        : [
-            ["Periode", "Rentang Tanggal", "Batch", "Pemasukan", "Modal", "Laba Bersih", "Catatan"],
-            ...history.map((h) => [
-              h.periodName,
-              h.dateRange,
-              h.batches.join("; "),
-              String(h.pemasukan),
-              String(h.modal),
-              String(h.labaBersih),
-              h.notes || "-",
-            ]),
-          ];
+    const wb = XLSX.utils.book_new();
+    const today = new Date().toISOString().split("T")[0];
 
-    const csv = "\uFEFF" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ceciz-laporan-${activeTab}-${new Date().toISOString().split("T")[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Laporan keuangan berhasil diunduh (CSV / Excel).");
+    if (activeTab === "gaji-admin") {
+      const sheetData = adminFeePeriods.map((r) => ({
+        Periode: r.periodName,
+        Admin: r.adminName,
+        "Jumlah Batch": r.batchCount,
+        "Fee Nyelem (Rp)": r.feeNyelem,
+        "Fee Rekap (Rp)": r.feeRekap,
+        "Total Fee (Rp)": r.totalFee,
+        Catatan: r.notes || "-",
+      }));
+      const ws = XLSX.utils.json_to_sheet(sheetData);
+      XLSX.utils.book_append_sheet(wb, ws, "Gaji Admin");
+    } else if (activeTab === "rekap-pembayaran") {
+      const sheetData = paymentMethodsSummary.map((m) => ({
+        "Metode Pembayaran": m.method,
+        "Jumlah Transaksi": m.paymentCount,
+        "Total Nominal (Rp)": m.totalAmount,
+        "Porsi (%)": m.sharePercent,
+        "Pembayaran Terakhir": m.lastPaymentTime,
+      }));
+      const ws = XLSX.utils.json_to_sheet(sheetData);
+      XLSX.utils.book_append_sheet(wb, ws, "Rekap Pembayaran");
+    } else {
+      const sheetData = filteredHistory.map((h) => ({
+        Periode: h.periodName,
+        "Rentang Tanggal": h.dateRange,
+        Batch: h.batches.join(", "),
+        "Pemasukan (Rp)": h.pemasukan,
+        "Modal / Pengeluaran (Rp)": h.modal,
+        "Laba Bersih (Rp)": h.labaBersih,
+        Catatan: h.notes || "-",
+      }));
+      const ws = XLSX.utils.json_to_sheet(sheetData);
+      XLSX.utils.book_append_sheet(wb, ws, "Laba GO");
+    }
+
+    XLSX.writeFile(wb, `ceciz-laporan-${activeTab}-${today}.xlsx`);
+    showToast(`File Excel (.xlsx) laporan ${activeTab} berhasil diunduh!`);
   };
 
   const handleExportPDF = () => {
-    showToast("Membuka dialog cetak / simpan PDF...");
-    setTimeout(() => window.print(), 200);
+    const doc = new jsPDF({ orientation: "landscape" });
+    const today = new Date().toISOString().split("T")[0];
+    const titleMap: Record<FinancialTab, string> = {
+      "laba-go": "Laporan Laba Bersih GO",
+      "gaji-admin": "Laporan Gaji & Fee Admin",
+      "rekap-pembayaran": "Rekap Pembayaran per Metode",
+    };
+
+    doc.setFontSize(15);
+    doc.text(`Ceciz GO - ${titleMap[activeTab]}`, 14, 16);
+    doc.setFontSize(9);
+    doc.text(`Dicetak pada: ${new Date().toLocaleString("id-ID")}`, 14, 22);
+
+    const idr = (n: number) => `Rp ${Math.round(n).toLocaleString("id-ID")}`;
+
+    if (activeTab === "gaji-admin") {
+      autoTable(doc, {
+        startY: 28,
+        head: [["Periode", "Admin", "Batch", "Fee Nyelem", "Fee Rekap", "Total Fee", "Catatan"]],
+        body: adminFeePeriods.map((r) => [
+          r.periodName,
+          r.adminName,
+          String(r.batchCount),
+          idr(r.feeNyelem),
+          idr(r.feeRekap),
+          idr(r.totalFee),
+          r.notes || "-",
+        ]),
+      });
+    } else if (activeTab === "rekap-pembayaran") {
+      autoTable(doc, {
+        startY: 28,
+        head: [["Metode Pembayaran", "Jumlah Transaksi", "Total Nominal", "Share (%)", "Terakhir"]],
+        body: paymentMethodsSummary.map((m) => [
+          m.method,
+          String(m.paymentCount),
+          idr(m.totalAmount),
+          `${m.sharePercent}%`,
+          m.lastPaymentTime,
+        ]),
+      });
+    } else {
+      autoTable(doc, {
+        startY: 28,
+        head: [["Periode", "Rentang Tanggal", "Batch", "Pemasukan", "Pengeluaran", "Laba Bersih", "Catatan"]],
+        body: filteredHistory.map((h) => [
+          h.periodName,
+          h.dateRange,
+          h.batches.join(", "),
+          idr(h.pemasukan),
+          idr(h.modal),
+          idr(h.labaBersih),
+          h.notes || "-",
+        ]),
+      });
+    }
+
+    doc.save(`ceciz-laporan-${activeTab}-${today}.pdf`);
+    showToast(`File PDF laporan ${activeTab} berhasil diunduh!`);
   };
 
   const handleResetFilters = () => {
@@ -207,10 +347,20 @@ export const FinancialReportsPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Toast Notifikasi Ringkas */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-[#18181B] text-white px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+            toast.type === "error"
+              ? "bg-rose-600 text-white"
+              : "bg-[#18181B] text-white"
+          }`}
+        >
+          {toast.type === "error" ? (
+            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
@@ -308,7 +458,7 @@ export const FinancialReportsPage: React.FC = () => {
             <LabaGoFormCard
               formData={formData}
               onChange={handleFormChange}
-              availableBatches={availableBatches}
+              availableBatches={filteredAvailableBatches}
             />
 
             <LabaGoSummaryCard
@@ -321,7 +471,7 @@ export const FinancialReportsPage: React.FC = () => {
 
           {/* Riwayat Laba per Periode (Tabel) */}
           <LabaGoHistoryTable
-            history={history}
+            history={filteredHistory}
             onDelete={handleDeleteHistory}
           />
 

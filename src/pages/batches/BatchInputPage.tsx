@@ -130,7 +130,15 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
         description: form.catatan
           ? form.catatan.trim().slice(0, 250)
           : undefined,
-        shippingFee: Number(form.shippingWHForeign) || 0,
+        shippingFee:
+          form.selectedCountry === "INA"
+            ? 0
+            : Number(form.shippingWHForeign) || 0,
+        hargaCOShopeeSeller:
+          form.selectedCountry === "INA"
+            ? Number(form.hargaCOShopeeSeller) || 0
+            : undefined,
+        whName: form.warehouseTujuan ? form.warehouseTujuan.trim() : undefined,
         feeGo: Number(form.feeGO) || 0,
         feeRekap: Number(form.summary.feeRekap) || 0,
         feeNyelem: Number(form.feeNyelem) || 0,
@@ -142,7 +150,8 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
           form.selectedCountry === "INA"
             ? undefined
             : Number(form.rateSeller) || undefined,
-        feeWh: Number(form.feeWarehouse) || 0,
+        feeWh:
+          form.selectedCountry === "INA" ? 0 : Number(form.feeWarehouse) || 0,
         feeProxy: Number(form.feeProxy) || 0,
         adminNyelemId: form.admins.some((a) => a.id === form.adminNyelem)
           ? form.adminNyelem
@@ -153,17 +162,23 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
         selisihHarga: Math.round(form.summary.selisihHarga),
         items: form.computedRows.map((r) => {
           const matchedBuyer = form.buyers.find((b) => b.id === r.buyerId);
+          const jpSellPrice = Number(r.hargaJualPerBuyer);
           return {
             buyerId: r.buyerId,
             buyerName: matchedBuyer?.name || undefined,
             description: r.itemName || "Item",
             hargaAsli: Number(r.hargaAsli) || 0,
             pcs: 1, // Pcs konstan 1
-            feeNyelem: form.selectedCountry === "JP" ? 0 : form.feeNyelem,
+            feeNyelem:
+              form.selectedCountry === "JP" || form.selectedCountry === "INA"
+                ? 0
+                : form.feeNyelem,
             hargaPerBuyer: r.hargaBersih || undefined,
             hargaJualPerBuyer:
               form.selectedCountry === "JP"
-                ? Number(r.hargaJualPerBuyer) || 0
+                ? jpSellPrice > 0
+                  ? jpSellPrice
+                  : null
                 : undefined,
           };
         }),

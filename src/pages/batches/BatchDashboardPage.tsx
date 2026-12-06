@@ -7,6 +7,7 @@ import {
   BatchFilterBar,
   BatchTable,
   InternalCalculationModal,
+  OperSlotModal,
 } from "@/components/batch";
 import { useBatchDashboard } from "@/hooks";
 
@@ -47,7 +48,14 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
     selectedBatchForCalc,
     handleOpenCalcModal,
     handleSaveCalculation,
+    operSlotModalOpen,
+    setOperSlotModalOpen,
+    selectedBatchForOperSlot,
+    handleOpenOperSlotModal,
+    handleGenerateInvoiceForBatch,
+    handleToggleDoneLaba,
     toastMessage,
+    showToast,
   } = useBatchDashboard();
 
   return (
@@ -159,6 +167,9 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
             totalBatchesCount={batches.length}
             onEditBatch={onEditBatch}
             onCalculateBatch={handleOpenCalcModal}
+            onGenerateInvoiceBatch={handleGenerateInvoiceForBatch}
+            onOperSlotBatch={handleOpenOperSlotModal}
+            onToggleDoneLabaBatch={handleToggleDoneLaba}
             onCopyBatch={handleCopyBatch}
             onToggleHideBatch={handleToggleHide}
             onUpdateBatchStatus={handleUpdateStatus}
@@ -178,14 +189,34 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
           batchFinancials={{
             totalHargaJual: selectedBatchForCalc.hargaTotal,
             hargaTFSeller: selectedBatchForCalc.hargaTfSeller,
+            pemasukanTax: selectedBatchForCalc.pemasukanTax,
+            tagihanPC: selectedBatchForCalc.tagihanPc,
+            tagihanFreebies: selectedBatchForCalc.tagihanFreebies,
+            hargaCOShopee: selectedBatchForCalc.hargaCoShopee,
             feeNyelem: selectedBatchForCalc.feeNyelem,
             feeRekap: selectedBatchForCalc.feeRekap,
           }}
           isArrivedINA={
-            selectedBatchForCalc.status === "Closed" ||
-            selectedBatchForCalc.status === "Archived"
+            ["ARRIVED_WH_INA", "BISA_DI_CO", "DONE"].includes(
+              String(selectedBatchForCalc.trackingStatus || "").toUpperCase(),
+            ) || selectedBatchForCalc.status === "Archived"
           }
           onSave={handleSaveCalculation}
+        />
+      )}
+
+      {/* Oper Slot Modal Dialog (PRD Admin §6.1) */}
+      {selectedBatchForOperSlot && (
+        <OperSlotModal
+          open={operSlotModalOpen}
+          onOpenChange={setOperSlotModalOpen}
+          batchId={selectedBatchForOperSlot.id}
+          batchNumber={selectedBatchForOperSlot.batchNumber}
+          onSuccess={(msg) => {
+            showToast(msg, 4500);
+            loadBatches();
+          }}
+          onError={(msg) => showToast(`Error: ${msg}`, 4500)}
         />
       )}
     </div>

@@ -1,7 +1,6 @@
 import {
   MOCK_STAFF_USERS,
-  MOCK_OPERATIONS_PERMISSIONS,
-  MOCK_FINANCE_PERMISSIONS,
+  MOCK_STAFF_PERMISSIONS,
 } from "@/mocks/mockRolesData";
 import type { StaffUser, ModulePermissionRow } from "@/types/roles";
 
@@ -9,9 +8,8 @@ const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
 
-const USERS_STORAGE_KEY = "ceciz_admin_staff_users_v1";
-const OPS_PERMS_KEY = "ceciz_admin_perms_ops_v1";
-const FIN_PERMS_KEY = "ceciz_admin_perms_fin_v1";
+const USERS_STORAGE_KEY = "ceciz_admin_staff_users_v3";
+const STAFF_PERMS_KEY = "ceciz_admin_perms_staff_v3";
 
 function toInitials(name: string): string {
   return (
@@ -27,19 +25,18 @@ function toInitials(name: string): string {
 function mapBackendStaffToFrontend(raw: Record<string, unknown>): StaffUser {
   const name = String(raw.name ?? "Staff");
   const backendRole = String(raw.role ?? "STAFF").toUpperCase();
-  const title = String(raw.staffTitle ?? "");
-  let roleLabel: StaffUser["role"] = "Operations Staff";
-  if (backendRole === "OWNER") roleLabel = "Owner";
-  else if (title.toLowerCase().includes("finance")) roleLabel = "Finance Staff";
+  const roleLabel: StaffUser["role"] =
+    backendRole === "OWNER" ? "Owner" : "Staff";
 
+  const activeTs = raw.lastActiveAt ?? raw.updatedAt ?? raw.createdAt;
   return {
     id: String(raw.id ?? ""),
     name,
     email: String(raw.email ?? ""),
     role: roleLabel,
     status: raw.isActive === false ? "Disabled" : "Active",
-    lastActive: raw.updatedAt
-      ? new Date(String(raw.updatedAt)).toLocaleDateString("id-ID", {
+    lastActive: activeTs
+      ? new Date(String(activeTs)).toLocaleDateString("id-ID", {
           day: "2-digit",
           month: "short",
           year: "numeric",
@@ -49,45 +46,99 @@ function mapBackendStaffToFrontend(raw: Record<string, unknown>): StaffUser {
   };
 }
 
+function mergeBackendPermissions(
+  defaults: ModulePermissionRow[],
+  rawPermMap?: Record<string, unknown>,
+): ModulePermissionRow[] {
+  if (!rawPermMap || typeof rawPermMap !== "object") {
+    return defaults.map((r) => ({ ...r }));
+  }
+
+  // Backward-compatible alias lookup
+  const aliasMap: Record<string, string[]> = {
+    paymentVerification: ["paymentVerification", "verification"],
+    approvalBuyer: ["approvalBuyer", "approval"],
+    poAlbum: ["poAlbum", "poCo", "po_co"],
+    whInvoices: ["whInvoices", "tagihanPc"],
+  };
+
+  return defaults.map((row) => {
+    if (row.isOwnerOnly) {
+      return { ...row, view: false, create: false, edit: false, delete: false };
+    }
+    const keys = aliasMap[row.moduleId] || [row.moduleId];
+    let entry: Record<string, unknown> | undefined;
+    for (const k of keys) {
+      const candidate = rawPermMap[k];
+      if (candidate && typeof candidate === "object") {
+        entry = candidate as Record<string, unknown>;
+        break;
+      }
+    }
+    if (!entry) return { ...row };
+    return {
+      ...row,
+      view: entry.view !== undefined ? Boolean(entry.view) : row.view,
+      create: entry.create !== undefined ? Boolean(entry.create) : row.create,
+      edit: entry.edit !== undefined ? Boolean(entry.edit) : row.edit,
+      delete: entry.delete !== undefined ? Boolean(entry.delete) : row.delete,
+    };
+  });
+}
+
 class RolesService {
   private users: StaffUser[];
-  private opsPermissions: ModulePermissionRow[];
-  private finPermissions: ModulePermissionRow[];
+  private staffPermissions: ModulePermissionRow[];
 
   constructor() {
     this.users = this.loadInitialUsers();
-    this.opsPermissions = this.loadInitialOpsPermissions();
-    this.finPermissions = this.loadInitialFinPermissions();
+    this.staffPermissions = this.loadInitialStaffPermissions();
   }
 
   private loadInitialUsers(): StaffUser[] {
     try {
       const stored = localStorage.getItem(USERS_STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
+      if (stored) {
+        const parsed = JSON.parse(stored) as Array<Record<string, unknown>>;
+        return parsed.map((u) => ({
+          id: String(u.id ?? ""),
+          name: String(u.name ?? "Staff"),
+          email: String(u.email ?? ""),
+          role: u.role === "Owner" ? "Owner" : "Staff",
+          status: u.status === "Disabled" ? "Disabled" : "Active",
+          lastActive: String(u.lastActive ?? "Active"),
+          avatarInitials: String(u.avatarInitials ?? toInitials(String(u.name ?? "ST"))),
+        }));
+      }
     } catch {
       // Ignore
     }
     return [...MOCK_STAFF_USERS];
   }
 
-  private loadInitialOpsPermissions(): ModulePermissionRow[] {
+  private loadInitialStaffPermissions(): ModulePermissionRow[] {
     try {
-      const stored = localStorage.getItem(OPS_PERMS_KEY);
-      if (stored) return JSON.parse(stored);
+      const stored = localStorage.getItem(STAFF_PERMS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as ModulePermissionRow[];
+        return MOCK_STAFF_PERMISSIONS.map((def) => {
+          if (def.isOwnerOnly) return { ...def };
+          const found = parsed.find((p) => p.moduleId === def.moduleId);
+          return found
+            ? {
+                ...def,
+                view: found.view,
+                create: found.create,
+                edit: found.edit,
+                delete: found.delete,
+              }
+            : { ...def };
+        });
+      }
     } catch {
       // Ignore
     }
-    return [...MOCK_OPERATIONS_PERMISSIONS];
-  }
-
-  private loadInitialFinPermissions(): ModulePermissionRow[] {
-    try {
-      const stored = localStorage.getItem(FIN_PERMS_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch {
-      // Ignore
-    }
-    return [...MOCK_FINANCE_PERMISSIONS];
+    return MOCK_STAFF_PERMISSIONS.map((r) => ({ ...r }));
   }
 
   private persistUsers() {
@@ -103,45 +154,69 @@ class RolesService {
   }
 
   async fetchStaffUsersApi(): Promise<StaffUser[]> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/roles/staff`, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message || json?.message || `HTTP ${res.status}`,
+      );
+    }
+    const rawList = Array.isArray(json?.data) ? json.data : [];
+    this.users = rawList.map(mapBackendStaffToFrontend);
+    this.persistUsers();
+    return [...this.users];
+  }
+
+  async fetchPermissionsApi(): Promise<ModulePermissionRow[]> {
     try {
-      const res = await fetch(`${BASE_URL}/api/v1/admin/roles/staff`, {
+      const res = await fetch(`${BASE_URL}/api/v1/admin/roles/permissions`, {
         method: "GET",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
-      const rawList = Array.isArray(json?.data) ? json.data : [];
-      if (rawList.length > 0) {
-        this.users = rawList.map(mapBackendStaffToFrontend);
-        this.persistUsers();
+      const rawList: Array<Record<string, unknown>> = Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json)
+          ? json
+          : [];
+
+      // Prioritaskan roleKey "STAFF", fallback ke "OPERATIONS_STAFF" untuk kompatibilitas DB lama
+      const staffEntry =
+        rawList.find((item) => String(item.roleKey ?? "").toUpperCase() === "STAFF") ??
+        rawList.find(
+          (item) => String(item.roleKey ?? "").toUpperCase() === "OPERATIONS_STAFF",
+        );
+
+      if (staffEntry) {
+        const perms = staffEntry.permissions as Record<string, unknown> | undefined;
+        this.staffPermissions = mergeBackendPermissions(
+          MOCK_STAFF_PERMISSIONS,
+          perms,
+        );
+        localStorage.setItem(
+          STAFF_PERMS_KEY,
+          JSON.stringify(this.staffPermissions),
+        );
       }
     } catch {
-      // Fallback ke local cache
+      // Fallback ke cache lokal yang aman (Owner-only tetap terkunci)
     }
-    return [...this.users];
+
+    return [...this.staffPermissions];
   }
 
-  addStaffUser(data: {
+  async addStaffUserAsync(data: {
     name: string;
     email: string;
-    role: "Owner" | "Operations Staff" | "Finance Staff";
-  }): StaffUser {
-    const newUser: StaffUser = {
-      id: `user-${Date.now()}`,
-      name: data.name,
-      email: data.email,
-      role: data.role,
-      status: "Active",
-      lastActive: "Just invited",
-      avatarInitials: toInitials(data.name),
-    };
-
-    this.users = [newUser, ...this.users];
-    this.persistUsers();
-
-    // Sinkronkan ke backend API (non-blocking)
-    fetch(`${BASE_URL}/api/v1/admin/roles/staff`, {
+    role: "Owner" | "Staff";
+  }): Promise<StaffUser> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/roles/staff`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -152,19 +227,38 @@ class RolesService {
         staffTitle: data.role,
         isActive: true,
       }),
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal menambahkan akun (HTTP ${res.status})`,
+      );
+    }
 
-    return newUser;
+    const created = json?.data
+      ? mapBackendStaffToFrontend(json.data as Record<string, unknown>)
+      : {
+          id: `user-${Date.now()}`,
+          name: data.name,
+          email: data.email,
+          role: data.role,
+          status: "Active" as const,
+          lastActive: "Baru didaftarkan",
+          avatarInitials: toInitials(data.name),
+        };
+
+    this.users = [created, ...this.users];
+    this.persistUsers();
+    return created;
   }
 
-  updateStaffUser(
+  async updateStaffUserAsync(
     id: string,
     patch: Partial<StaffUser>,
-  ): StaffUser | undefined {
-    this.users = this.users.map((u) => (u.id === id ? { ...u, ...patch } : u));
-    this.persistUsers();
-
-    fetch(`${BASE_URL}/api/v1/admin/roles/staff/${id}`, {
+  ): Promise<StaffUser | undefined> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/roles/staff/${id}`, {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -178,56 +272,64 @@ class RolesService {
           : {}),
         ...(patch.status ? { isActive: patch.status === "Active" } : {}),
       }),
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal memperbarui akun (HTTP ${res.status})`,
+      );
+    }
 
+    this.users = this.users.map((u) => (u.id === id ? { ...u, ...patch } : u));
+    this.persistUsers();
     return this.users.find((u) => u.id === id);
   }
 
-  deleteStaffUser(id: string): void {
-    this.users = this.users.filter((u) => u.id !== id);
-    this.persistUsers();
-
-    fetch(`${BASE_URL}/api/v1/admin/roles/staff/${id}`, {
+  async deleteStaffUserAsync(id: string): Promise<void> {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/roles/staff/${id}`, {
       method: "DELETE",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-    }).catch(() => {});
-  }
-
-  getPermissions(
-    role: "Operations Staff" | "Finance Staff" = "Operations Staff",
-  ): ModulePermissionRow[] {
-    if (role === "Finance Staff") {
-      return [...this.finPermissions];
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal menghapus akun (HTTP ${res.status})`,
+      );
     }
-    return [...this.opsPermissions];
+    this.users = this.users.filter((u) => u.id !== id);
+    this.persistUsers();
   }
 
-  savePermissions(
-    role: "Operations Staff" | "Finance Staff",
+  getPermissions(): ModulePermissionRow[] {
+    return [...this.staffPermissions];
+  }
+
+  hasStaffAccess(moduleId: string): boolean {
+    const row = this.staffPermissions.find((p) => p.moduleId === moduleId);
+    if (!row) return false;
+    return !row.isOwnerOnly && row.view;
+  }
+
+  async savePermissionsAsync(
     updated: ModulePermissionRow[],
-  ): ModulePermissionRow[] {
-    if (role === "Finance Staff") {
-      this.finPermissions = [...updated];
-      try {
-        localStorage.setItem(FIN_PERMS_KEY, JSON.stringify(this.finPermissions));
-      } catch {
-        // Ignore
-      }
-    } else {
-      this.opsPermissions = [...updated];
-      try {
-        localStorage.setItem(OPS_PERMS_KEY, JSON.stringify(this.opsPermissions));
-      } catch {
-        // Ignore
-      }
-    }
+  ): Promise<ModulePermissionRow[]> {
+    // Pastikan modul Owner-Only tidak pernah bisa di-enable untuk Staff
+    const sanitized = updated.map((row) =>
+      row.isOwnerOnly
+        ? { ...row, view: false, create: false, edit: false, delete: false }
+        : row,
+    );
 
     const permMap: Record<
       string,
       { view: boolean; create: boolean; edit: boolean; delete: boolean }
     > = {};
-    for (const row of updated) {
+    for (const row of sanitized) {
       permMap[row.moduleId] = {
         view: row.view,
         create: row.create,
@@ -236,18 +338,29 @@ class RolesService {
       };
     }
 
-    fetch(`${BASE_URL}/api/v1/admin/roles/permissions`, {
+    const res = await fetch(`${BASE_URL}/api/v1/admin/roles/permissions`, {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        roleKey: role === "Finance Staff" ? "FINANCE_STAFF" : "OPERATIONS_STAFF",
-        label: role,
+        roleKey: "STAFF",
+        label: "Staff",
         permissions: permMap,
       }),
-    }).catch(() => {});
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal menyimpan permission matrix (HTTP ${res.status})`,
+      );
+    }
 
-    return [...updated];
+    this.staffPermissions = [...sanitized];
+    localStorage.setItem(STAFF_PERMS_KEY, JSON.stringify(this.staffPermissions));
+
+    return [...sanitized];
   }
 }
 

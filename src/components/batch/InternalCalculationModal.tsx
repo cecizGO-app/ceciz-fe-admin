@@ -22,8 +22,24 @@ export type InternalCalculationValues = BatchProfitInput;
 export interface BatchFinancialDefaults {
   totalHargaJual?: number;
   hargaTFSeller?: number;
+  pemasukanTax?: number;
+  tagihanPC?: number;
+  tagihanFreebies?: number;
+  hargaCOShopee?: number;
   feeNyelem?: number;
   feeRekap?: number;
+}
+
+export interface InternalCalculationSavePayload {
+  batchNumber: string;
+  labaBersih: number;
+  pemasukanTax: number;
+  tagihanPC: number;
+  tagihanFreebies: number;
+  hargaCOShopee: number;
+  hargaTagihanWH: number;
+  selisihTax: number;
+  labaKotor: number;
 }
 
 interface InternalCalculationModalProps {
@@ -33,7 +49,7 @@ interface InternalCalculationModalProps {
   initialLaba?: number | null;
   batchFinancials?: BatchFinancialDefaults;
   isArrivedINA?: boolean;
-  onSave?: (batchNumber: string, labaBersih: number) => void;
+  onSave?: (payload: InternalCalculationSavePayload) => void;
 }
 
 function formatRupiah(amount: number): string {
@@ -57,10 +73,10 @@ function getInitialValues(
     return {
       totalHargaJual: Math.round(batchFinancials.totalHargaJual ?? 0),
       hargaTFSeller: Math.round(batchFinancials.hargaTFSeller ?? 0),
-      tagihanPC: 0,
-      tagihanFreebies: 0,
-      hargaCOShopee: 0,
-      hargaTagihanWH: 0,
+      pemasukanTax: Math.round(batchFinancials.pemasukanTax ?? 0),
+      tagihanPC: Math.round(batchFinancials.tagihanPC ?? 0),
+      tagihanFreebies: Math.round(batchFinancials.tagihanFreebies ?? 0),
+      hargaCOShopee: Math.round(batchFinancials.hargaCOShopee ?? 0),
       feeNyelem: Math.round(batchFinancials.feeNyelem ?? 0),
       feeRekap: Math.round(batchFinancials.feeRekap ?? 0),
     };
@@ -69,10 +85,10 @@ function getInitialValues(
   return {
     totalHargaJual: initialLaba && initialLaba > 0 ? Math.round(initialLaba) : 0,
     hargaTFSeller: 0,
+    pemasukanTax: 0,
     tagihanPC: 0,
     tagihanFreebies: 0,
     hargaCOShopee: 0,
-    hargaTagihanWH: 0,
     feeNyelem: 0,
     feeRekap: 0,
   };
@@ -103,30 +119,37 @@ export const InternalCalculationModal: React.FC<
     }));
   };
 
-  // Real-time automatic calculations via pure function calculateBatchProfit
-  const { selisihHarga, selisihTax, labaKotor, labaBersih } = useMemo(() => {
-    return calculateBatchProfit(values);
-  }, [values]);
+  const { selisihHarga, hargaTagihanWH, selisihTax, labaKotor, labaBersih } =
+    useMemo(() => calculateBatchProfit(values), [values]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave?.(batchNumber, labaBersih);
+    onSave?.({
+      batchNumber,
+      labaBersih,
+      pemasukanTax: values.pemasukanTax,
+      tagihanPC: values.tagihanPC,
+      tagihanFreebies: values.tagihanFreebies,
+      hargaCOShopee: values.hargaCOShopee,
+      hargaTagihanWH,
+      selisihTax,
+      labaKotor,
+    });
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl p-6 sm:p-7 gap-5 rounded-[24px] border-[#FBCFE8]/60">
+      <DialogContent className="sm:max-w-2xl p-6 sm:p-7 gap-5 rounded-[24px] border-[#FBCFE8]/60 max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <DialogTitle className="text-xl sm:text-22px font-bold text-[#18181B] tracking-tight">
+            <DialogTitle className="text-xl font-bold text-[#18181B] tracking-tight">
               Internal Calculation &middot;{" "}
               <span className="text-[#EC4899]">{batchNumber}</span>
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-[#71717A] mt-0.5">
-            Dihitung setelah barang tiba di Indonesia. Hanya terlihat oleh
-            admin.
+            Input biaya Warehouse &amp; Tax untuk menghitung laba bersih akhir batch (khusus Owner).
           </DialogDescription>
         </DialogHeader>
 
@@ -134,11 +157,11 @@ export const InternalCalculationModal: React.FC<
           <div className="p-3.5 rounded-[14px] bg-amber-50/90 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5 leading-relaxed">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <p>
-              Barang batch ini belum berstatus{" "}
+              Status tracking batch ini belum mencapai{" "}
               <strong className="font-semibold text-amber-950">
-                Arrive Indonesia
+                Arrived WH INA
               </strong>
-              . Internal calculation sebaiknya diisi setelah barang tiba di INA.
+              . Input Tagihan WH &amp; Tax sebaiknya difinalisasi setelah barang tiba di Indonesia.
             </p>
           </div>
         )}
@@ -147,7 +170,7 @@ export const InternalCalculationModal: React.FC<
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Total Harga Jual (Pemasukan)
+                Total Harga Jual (Pemasukan Buyer)
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -187,7 +210,27 @@ export const InternalCalculationModal: React.FC<
 
             <div>
               <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Tagihan PC (Pemasukan Ongkir WH)
+                Pemasukan Tax dari Buyer
+              </Label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
+                  Rp
+                </span>
+                <Input
+                  type="number"
+                  value={values.pemasukanTax || ""}
+                  onChange={(e) =>
+                    handleChange("pemasukanTax", Number(e.target.value))
+                  }
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
+                  placeholder="Misal: 3 pc × 7.000 = 21.000"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
+                Tagihan PC dari WH (Biaya Kargo/Tax PC)
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -200,14 +243,14 @@ export const InternalCalculationModal: React.FC<
                     handleChange("tagihanPC", Number(e.target.value))
                   }
                   className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
+                  placeholder="Manual / dari Tagihan PC Multi-Batch"
                 />
               </div>
             </div>
 
             <div>
               <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Tagihan Freebies
+                Tagihan Freebies dari WH
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -227,7 +270,7 @@ export const InternalCalculationModal: React.FC<
 
             <div>
               <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Harga CO Shopee
+                Harga CO Shopee (Biaya Tambahan WH)
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -238,26 +281,6 @@ export const InternalCalculationModal: React.FC<
                   value={values.hargaCOShopee || ""}
                   onChange={(e) =>
                     handleChange("hargaCOShopee", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
-                />
-              </div>
-            </div>
-
-            <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Harga Tagihan WH (Pengeluaran Asli WH)
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
-                  Rp
-                </span>
-                <Input
-                  type="number"
-                  value={values.hargaTagihanWH || ""}
-                  onChange={(e) =>
-                    handleChange("hargaTagihanWH", Number(e.target.value))
                   }
                   className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
                   placeholder="0"
@@ -307,8 +330,14 @@ export const InternalCalculationModal: React.FC<
           </div>
 
           <div className="pt-2 border-t border-[#FCE7F3]/70 space-y-3">
-            <div className="text-xs font-bold text-[#18181B] uppercase tracking-wider">
-              Kalkulasi Otomatis
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[#18181B] uppercase tracking-wider">
+                Ringkasan Kalkulasi
+              </span>
+              <span className="text-[11px] text-[#71717A]">
+                Total Tagihan WH + CO Shopee:{" "}
+                <strong className="text-[#18181B]">Rp {formatRupiah(hargaTagihanWH)}</strong>
+              </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -321,7 +350,7 @@ export const InternalCalculationModal: React.FC<
                     variant="secondary"
                     className="text-[10px] px-1.5 py-0 h-4 bg-[#FFF5FA] text-[#EC4899]"
                   >
-                    otomatis
+                    auto
                   </Badge>
                 </div>
                 <div className="text-base font-bold text-[#18181B] tabular-nums">
@@ -341,14 +370,14 @@ export const InternalCalculationModal: React.FC<
                     variant="secondary"
                     className="text-[10px] px-1.5 py-0 h-4 bg-[#FFF5FA] text-[#EC4899]"
                   >
-                    otomatis
+                    auto
                   </Badge>
                 </div>
                 <div className="text-base font-bold text-[#18181B] tabular-nums">
                   Rp {formatRupiah(selisihTax)}
                 </div>
-                <div className="text-[11px] text-[#71717A] leading-tight truncate">
-                  Tagihan PC &minus; (Freebies + Shopee + WH)
+                <div className="text-[11px] text-[#71717A] leading-tight">
+                  Tax Buyer &minus; Biaya WH
                 </div>
               </div>
 
@@ -361,14 +390,14 @@ export const InternalCalculationModal: React.FC<
                     variant="secondary"
                     className="text-[10px] px-1.5 py-0 h-4 bg-[#FFF5FA] text-[#EC4899]"
                   >
-                    otomatis
+                    auto
                   </Badge>
                 </div>
                 <div className="text-base font-bold text-[#18181B] tabular-nums">
                   Rp {formatRupiah(labaKotor)}
                 </div>
                 <div className="text-[11px] text-[#71717A] leading-tight">
-                  Selisih tax + Selisih harga
+                  Selisih Harga + Tax
                 </div>
               </div>
 
@@ -395,7 +424,7 @@ export const InternalCalculationModal: React.FC<
                         : "bg-rose-100 text-rose-800 border-rose-300"
                     }`}
                   >
-                    otomatis
+                    final
                   </Badge>
                 </div>
                 <div
@@ -406,7 +435,7 @@ export const InternalCalculationModal: React.FC<
                   {labaBersih >= 0 ? "+ " : ""}Rp {formatRupiah(labaBersih)}
                 </div>
                 <div className="text-[11px] text-[#71717A] leading-tight">
-                  Laba kotor &minus; Fee Nyelem &minus; Fee Rekap
+                  Kotor &minus; Nyelem &minus; Rekap
                 </div>
               </div>
             </div>
@@ -423,10 +452,10 @@ export const InternalCalculationModal: React.FC<
             </Button>
             <Button
               type="submit"
-              className="h-10 px-5 rounded-[12px] bg-[#EC4899] hover:bg-[#DB2777] text-white text-xs font-semibold shadow-sm gap-2"
+              className="h-10 px-5 rounded-[12px] bg-[#EC4899] hover:bg-[#DB2777] text-white text-xs font-semibold shadow-sm gap-2 cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              <span>Simpan &amp; tandai terhitung</span>
+              <span>Simpan Kalkulasi Internal</span>
             </Button>
           </DialogFooter>
         </form>

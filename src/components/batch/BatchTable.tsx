@@ -20,6 +20,9 @@ interface BatchTableProps {
   totalBatchesCount: number;
   onEditBatch?: (batchId: string) => void;
   onCalculateBatch: (batch: BatchItem) => void;
+  onGenerateInvoiceBatch?: (batch: BatchItem) => void;
+  onOperSlotBatch?: (batch: BatchItem) => void;
+  onToggleDoneLabaBatch?: (batch: BatchItem) => void;
   onCopyBatch: (batch: BatchItem) => void;
   onToggleHideBatch: (batchId: string) => void;
   onUpdateBatchStatus: (batchId: string, status: BatchStatus) => void;
@@ -36,6 +39,9 @@ export const BatchTable: React.FC<BatchTableProps> = ({
   batches,
   onEditBatch,
   onCalculateBatch,
+  onGenerateInvoiceBatch,
+  onOperSlotBatch,
+  onToggleDoneLabaBatch,
   onCopyBatch,
   onToggleHideBatch,
   onUpdateBatchStatus,
@@ -98,7 +104,12 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                     {/* Nomor Batch */}
                     <TableCell className="py-3.5 px-5 font-bold text-xs text-[#18181B]">
                       {batch.batchNumber}
-                      {batch.isHidden && (
+                      {batch.doneLaba && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          DONE LABA
+                        </span>
+                      )}
+                      {batch.isHidden && !batch.doneLaba && (
                         <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-500">
                           Tersembunyi
                         </span>
@@ -192,6 +203,9 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                         batch={batch}
                         onEdit={onEditBatch}
                         onCalculate={onCalculateBatch}
+                        onGenerateInvoice={onGenerateInvoiceBatch}
+                        onOperSlot={onOperSlotBatch}
+                        onToggleDoneLaba={onToggleDoneLabaBatch}
                         onCopy={onCopyBatch}
                         onToggleHide={onToggleHideBatch}
                         onUpdateStatus={onUpdateBatchStatus}

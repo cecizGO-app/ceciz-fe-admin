@@ -9,6 +9,9 @@ import {
   Check,
   RefreshCw,
   Trash2,
+  ArrowRightLeft,
+  FilePlus2,
+  CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +30,9 @@ interface BatchRowActionsProps {
   batch: BatchItem;
   onEdit?: (batchId: string) => void;
   onCalculate: (batch: BatchItem) => void;
+  onGenerateInvoice?: (batch: BatchItem) => void;
+  onOperSlot?: (batch: BatchItem) => void;
+  onToggleDoneLaba?: (batch: BatchItem) => void;
   onCopy: (batch: BatchItem) => void;
   onToggleHide: (batchId: string) => void;
   onUpdateStatus: (batchId: string, status: BatchStatus) => void;
@@ -37,6 +43,9 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
   batch,
   onEdit,
   onCalculate,
+  onGenerateInvoice,
+  onOperSlot,
+  onToggleDoneLaba,
   onCopy,
   onToggleHide,
   onUpdateStatus,
@@ -71,6 +80,38 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
           <Calculator className="w-4 h-4 text-[#EC4899]" />
           <span className="font-medium">Hitung Internal Calculation</span>
         </DropdownMenuItem>
+
+        {onGenerateInvoice && (
+          <DropdownMenuItem
+            onClick={() => onGenerateInvoice(batch)}
+            className="gap-2.5 cursor-pointer text-[#18181B] hover:text-[#EC4899]"
+          >
+            <FilePlus2 className="w-4 h-4 text-sky-600" />
+            <span className="font-medium">Buat Tagihan Batch</span>
+          </DropdownMenuItem>
+        )}
+
+        {onOperSlot && (
+          <DropdownMenuItem
+            onClick={() => onOperSlot(batch)}
+            className="gap-2.5 cursor-pointer text-[#18181B] hover:text-[#EC4899]"
+          >
+            <ArrowRightLeft className="w-4 h-4 text-purple-600" />
+            <span className="font-medium">Oper Slot Buyer</span>
+          </DropdownMenuItem>
+        )}
+
+        {onToggleDoneLaba && (
+          <DropdownMenuItem
+            onClick={() => onToggleDoneLaba(batch)}
+            className="gap-2.5 cursor-pointer text-[#18181B] hover:text-emerald-700"
+          >
+            <CheckSquare className="w-4 h-4 text-emerald-600" />
+            <span className="font-medium">
+              {batch.doneLaba ? "Batalkan DONE LABA" : "Tandai DONE LABA"}
+            </span>
+          </DropdownMenuItem>
+        )}
 
         <DropdownMenuItem
           onClick={() => onCopy(batch)}

@@ -102,10 +102,13 @@ function mapBackendToAppSettings(raw: Record<string, unknown>, base: AppSettings
       krPcTax: Number(raw.taxRatePcKr ?? base.taxRate.krPcTax),
       thPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.thPcTax),
       jpPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.jpPcTax),
-      nonPcPerKg: Number(raw.taxRateNonPcPerGram ?? base.taxRate.nonPcPerKg),
+      nonPcPerGram: Number(raw.taxRateNonPcPerGram ?? base.taxRate.nonPcPerGram),
     },
     storage: {
       maxDurationDays: Number(raw.maxStorageDays ?? base.storage.maxDurationDays),
+    },
+    csContact: {
+      csContact: raw.csContact != null ? String(raw.csContact) : base.csContact.csContact,
     },
   };
 }
@@ -167,12 +170,16 @@ function mapSectionToBackendPayload<K extends keyof AppSettings>(
     return {
       taxRatePcChThJp: sharedChThJp,
       taxRatePcKr: d.krPcTax,
-      taxRateNonPcPerGram: d.nonPcPerKg,
+      taxRateNonPcPerGram: d.nonPcPerGram,
     };
   }
   if (section === "storage") {
     const d = data as AppSettings["storage"];
     return { maxStorageDays: d.maxDurationDays };
+  }
+  if (section === "csContact") {
+    const d = data as AppSettings["csContact"];
+    return { csContact: d.csContact.trim() || null };
   }
   return {};
 }
@@ -242,32 +249,36 @@ class SettingsService {
     data: AppSettings[K],
   ): Promise<AppSettings> {
     const prevSettings = this.settings;
-    this.settings = {
-      ...this.settings,
-      [section]: data,
-    };
-    this.persistLocal();
+    const payload = mapSectionToBackendPayload(section, data, prevSettings);
+    const res = await fetch(`${BASE_URL}/api/v1/admin/settings`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
 
-    try {
-      const payload = mapSectionToBackendPayload(section, data, prevSettings);
-      const res = await fetch(`${BASE_URL}/api/v1/admin/settings`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const raw = json?.data || json;
-        if (raw && typeof raw === "object") {
-          this.settings = mapBackendToAppSettings(raw, this.settings);
-          this.persistLocal();
-        }
-      }
-    } catch {
-      // Tetap tersimpan di localStorage jika offline
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal menyimpan pengaturan ke server (HTTP ${res.status})`,
+      );
     }
 
+    const raw = json?.data || json;
+    if (raw && typeof raw === "object") {
+      this.settings = mapBackendToAppSettings(raw, {
+        ...this.settings,
+        [section]: data,
+      });
+    } else {
+      this.settings = {
+        ...this.settings,
+        [section]: data,
+      };
+    }
+    this.persistLocal();
     return { ...this.settings };
   }
 

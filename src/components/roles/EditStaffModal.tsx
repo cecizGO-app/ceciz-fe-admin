@@ -33,7 +33,7 @@ export const EditStaffModal: React.FC<EditStaffModalProps> = ({
   onSave,
 }) => {
   const [name, setName] = useState("");
-  const [role, setRole] = useState<StaffUser["role"]>("Operations Staff");
+  const [role, setRole] = useState<StaffUser["role"]>("Staff");
   const [status, setStatus] = useState<StaffUser["status"]>("Active");
 
   useEffect(() => {
@@ -109,8 +109,7 @@ export const EditStaffModal: React.FC<EditStaffModalProps> = ({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Owner">Owner</SelectItem>
-                  <SelectItem value="Operations Staff">Operations Staff</SelectItem>
-                  <SelectItem value="Finance Staff">Finance Staff</SelectItem>
+                  <SelectItem value="Staff">Staff</SelectItem>
                 </SelectContent>
               </Select>
             </div>

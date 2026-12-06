@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   CheckCircle2,
   XCircle,
@@ -8,7 +8,10 @@ import {
   AlertCircle,
   Sparkles,
   FileCheck,
+  ImageOff,
 } from "lucide-react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +19,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CountryFlag } from "@/components/icons/CountryFlag";
-import { getReceiptImageUrl } from "@/mocks/receiptImages";
 import type { TaxInvoiceItem, CountryCode, BatchItemRef } from "@/types/tax";
 
 interface TaxDetailModalProps {
@@ -49,6 +51,11 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
 }) => {
   const [zoomReceipt, setZoomReceipt] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item?.id, item?.proofImageUrl, open]);
 
   // Group items by batch for elegant card presentation
   const groupedBatches = useMemo(() => {
@@ -77,16 +84,42 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
   const grandTotal =
     item.totalAmount + (hasActivePenalty ? item.penaltyAmount : 0);
 
-  const receiptUrl =
-    item.hasProof &&
-    getReceiptImageUrl(
-      item.bankName || "BCA",
-      grandTotal,
-      item.buyerName,
-      item.refNumber || `TRX-${item.id}`
-    );
+  const receiptUrl = item.proofImageUrl || undefined;
 
   const handleDownloadPdf = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text(`Ceciz GO - Tagihan Tax (${item.invoiceNumber || item.id})`, 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Buyer: ${item.buyerName} (${item.buyerHandle})`, 14, 26);
+    doc.text(`Periode: ${item.period} · ${item.periodMonth}`, 14, 32);
+    doc.text(`Deadline: ${item.deadline} | Max Checkout: ${item.maxCheckoutDate}`, 14, 38);
+    doc.text(`Status: ${item.status}`, 14, 44);
+
+    autoTable(doc, {
+      startY: 50,
+      head: [["Batch", "Negara", "Item", "Qty", "Kategori", "Subtotal"]],
+      body: item.batches.map((b) => [
+        b.batchCode,
+        b.country,
+        b.itemName,
+        String(b.qty),
+        b.isPhotocard ? "PC" : "Non-PC",
+        `Rp ${b.itemTax.toLocaleString("id-ID")}`,
+      ]),
+      foot: [
+        [
+          "",
+          "",
+          "",
+          "",
+          hasActivePenalty ? "Total + Denda" : "Grand Total",
+          `Rp ${grandTotal.toLocaleString("id-ID")}`,
+        ],
+      ],
+    });
+
+    doc.save(`ceciz-tax-${item.invoiceNumber || item.id}.pdf`);
     setDownloadSuccess(true);
     setTimeout(() => {
       setDownloadSuccess(false);
@@ -281,7 +314,9 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                         ? bItem.country === "KR"
                           ? "Rate Rp 6.000 / pcs"
                           : "Rate Rp 7.000 / pcs"
-                        : "Per berat · 0,8 kg";
+                        : bItem.weightGrams
+                          ? `Per berat · ${bItem.weightGrams} gram`
+                          : "Non-PC (per gram berat)";
 
                       return (
                         <div
@@ -317,7 +352,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
               Bukti Transfer
             </h4>
 
-            {item.hasProof && receiptUrl ? (
+            {receiptUrl && !imgError ? (
               <div className="rounded-[16px] border border-[#FBCFE8]/80 bg-white p-4">
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
                   {/* Struk Image Thumbnail with Zoom */}
@@ -326,6 +361,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                       src={receiptUrl}
                       alt={`Bukti Transfer ${item.id}`}
                       className="w-full h-full object-cover"
+                      onError={() => setImgError(true)}
                     />
                     <button
                       type="button"
@@ -337,7 +373,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                     </button>
                   </div>
 
-                  {/* Status Text: Menunggu approval */}
+                  {/* Status Text */}
                   <div className="flex-1 flex flex-col justify-center sm:pt-4 text-center sm:text-left">
                     {item.status === "Approved" ? (
                       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold w-fit mx-auto sm:mx-0">
@@ -358,9 +394,27 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                   </div>
                 </div>
               </div>
+            ) : receiptUrl && imgError ? (
+              <div className="p-4 rounded-[16px] bg-rose-50/60 border border-rose-200 text-center space-y-2 text-xs">
+                <ImageOff className="w-6 h-6 text-rose-500 mx-auto" />
+                <p className="font-semibold text-[#18181B]">
+                  Bukti transfer gagal dimuat dari penyimpanan R2
+                </p>
+                <a
+                  href={receiptUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[#EC4899] font-semibold hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Coba buka URL bukti di tab baru</span>
+                </a>
+              </div>
             ) : (
               <div className="p-4 rounded-[16px] bg-slate-50 border border-slate-200 text-center text-xs text-[#71717A]">
-                Buyer belum mengunggah bukti pembayaran untuk invoice tax ini.
+                {item.hasProof
+                  ? "Bukti pembayaran terdeteksi, namun URL gambar belum dikembalikan oleh server."
+                  : "Buyer belum mengunggah bukti pembayaran untuk invoice tax ini."}
               </div>
             )}
           </div>

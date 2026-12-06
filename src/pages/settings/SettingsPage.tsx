@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { Check, RotateCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   LinkCheckoutCard,
@@ -9,6 +9,7 @@ import {
   PenaltyRulesCard,
   TaxRateCard,
   StorageDurationCard,
+  CsContactCard,
 } from "@/components/settings";
 import { settingsService } from "@/services/settings.service";
 import type {
@@ -20,13 +21,14 @@ import type {
   PenaltyRulesSettings,
   TaxRateSettings,
   StorageSettings,
+  CsContactSettings,
 } from "@/types/settings";
 
 export const SettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(() =>
     settingsService.getSettings()
   );
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [savingSection, setSavingSection] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,68 +37,97 @@ export const SettingsPage: React.FC = () => {
     });
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (text: string, type: "success" | "error" = "success") => {
+    setToast({ type, text });
     setTimeout(() => {
-      setToastMessage(null);
-    }, 3000);
+      setToast(null);
+    }, 3500);
   };
 
-  const handleSaveCheckout = async () => {
-    setSavingSection("checkout");
-    const updated = await settingsService.updateSectionAsync("checkoutLinks", settings.checkoutLinks);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Link checkout buyer berhasil disimpan & diterapkan!");
+  const saveSection = async <K extends keyof AppSettings>(
+    key: string,
+    section: K,
+    data: AppSettings[K],
+    successMsg: string,
+  ) => {
+    setSavingSection(key);
+    try {
+      const updated = await settingsService.updateSectionAsync(section, data);
+      setSettings(updated);
+      showToast(successMsg, "success");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal menyimpan pengaturan ke server.",
+        "error",
+      );
+    } finally {
+      setSavingSection(null);
+    }
   };
 
-  const handleSaveFeeNyelem = async () => {
-    setSavingSection("feeNyelem");
-    const updated = await settingsService.updateSectionAsync("feeNyelem", settings.feeNyelem);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Fee nyelem berhasil disimpan ke server!");
-  };
+  const handleSaveCheckout = () =>
+    saveSection(
+      "checkout",
+      "checkoutLinks",
+      settings.checkoutLinks,
+      "Link checkout buyer berhasil disimpan & diterapkan!",
+    );
 
-  const handleSaveDailyRates = async () => {
-    setSavingSection("dailyRates");
-    const updated = await settingsService.updateSectionAsync("dailyRates", settings.dailyRates);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Rate harian berhasil disimpan ke server!");
-  };
+  const handleSaveFeeNyelem = () =>
+    saveSection(
+      "feeNyelem",
+      "feeNyelem",
+      settings.feeNyelem,
+      "Fee nyelem berhasil disimpan ke server!",
+    );
 
-  const handleSaveFeeRekap = async () => {
-    setSavingSection("feeRekap");
-    const updated = await settingsService.updateSectionAsync("feeRekap", settings.feeRekap);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Fee rekap tiered PRD berhasil disimpan ke server!");
-  };
+  const handleSaveDailyRates = () =>
+    saveSection(
+      "dailyRates",
+      "dailyRates",
+      settings.dailyRates,
+      "Rate harian berhasil disimpan ke server!",
+    );
 
-  const handleSavePenaltyRules = async () => {
-    setSavingSection("penaltyRules");
-    const updated = await settingsService.updateSectionAsync("penaltyRules", settings.penaltyRules);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Penalty rules berhasil disimpan ke server!");
-  };
+  const handleSaveFeeRekap = () =>
+    saveSection(
+      "feeRekap",
+      "feeRekap",
+      settings.feeRekap,
+      "Tier fee rekap berhasil disimpan ke server!",
+    );
 
-  const handleSaveTaxRate = async () => {
-    setSavingSection("taxRate");
-    const updated = await settingsService.updateSectionAsync("taxRate", settings.taxRate);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Tax rate berhasil disimpan ke server!");
-  };
+  const handleSavePenaltyRules = () =>
+    saveSection(
+      "penaltyRules",
+      "penaltyRules",
+      settings.penaltyRules,
+      "Penalty rules berhasil disimpan ke server!",
+    );
 
-  const handleSaveStorage = async () => {
-    setSavingSection("storage");
-    const updated = await settingsService.updateSectionAsync("storage", settings.storage);
-    setSettings(updated);
-    setSavingSection(null);
-    showToast("Maximum storage duration berhasil disimpan ke server!");
-  };
+  const handleSaveTaxRate = () =>
+    saveSection(
+      "taxRate",
+      "taxRate",
+      settings.taxRate,
+      "Tax rate (per gram & per PC) berhasil disimpan ke server!",
+    );
+
+  const handleSaveStorage = () =>
+    saveSection(
+      "storage",
+      "storage",
+      settings.storage,
+      "Maximum storage duration berhasil disimpan ke server!",
+    );
+
+  const handleSaveCsContact = () =>
+    saveSection(
+      "csContact",
+      "csContact",
+      settings.csContact,
+      "Kontak Admin / CS berhasil disimpan ke server!",
+    );
 
   const handleResetDefaults = async () => {
     const defaultData = await settingsService.resetToDefaultAsync();
@@ -107,10 +138,20 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Toast Notifikasi Ringkas */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-[#18181B] text-white px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+            toast.type === "error"
+              ? "bg-rose-600 text-white"
+              : "bg-[#18181B] text-white"
+          }`}
+        >
+          {toast.type === "error" ? (
+            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
@@ -230,6 +271,19 @@ export const SettingsPage: React.FC = () => {
           }
           onSave={handleSaveStorage}
           isSaving={savingSection === "storage"}
+        />
+
+        {/* Row 4: Kontak Admin / CS */}
+        <CsContactCard
+          data={settings.csContact}
+          onChange={(patch: Partial<CsContactSettings>) =>
+            setSettings((prev) => ({
+              ...prev,
+              csContact: { ...prev.csContact, ...patch },
+            }))
+          }
+          onSave={handleSaveCsContact}
+          isSaving={savingSection === "csContact"}
         />
       </div>
     </div>

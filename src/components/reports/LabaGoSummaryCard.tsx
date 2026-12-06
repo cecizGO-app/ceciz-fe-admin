@@ -166,7 +166,7 @@ export const LabaGoSummaryCard: React.FC<LabaGoSummaryCardProps> = ({
       </div>
 
       <div className="px-6 py-3 bg-[#FFF5FA]/40 border-t border-[#FBCFE8]/30 rounded-b-[20px] text-[11px] text-[#71717A] flex items-center justify-between">
-        <span>* Perhitungan live reaktif Dual-Layer PRD v1.4</span>
+        <span>* Estimasi perhitungan otomatis</span>
         <span className="font-semibold text-[#EC4899]">
           Total Batch: {formData.selectedBatchIds.length}
         </span>

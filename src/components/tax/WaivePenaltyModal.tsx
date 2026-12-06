@@ -49,12 +49,7 @@ export const WaivePenaltyModal: React.FC<WaivePenaltyModalProps> = ({
             <span className="font-bold text-rose-600">
               Rp {penaltyAmount.toLocaleString("id-ID")}
             </span>{" "}
-            pada {invoiceNo} akan dihapuskan. Sesuai PRD v1.4, aksi ini akan
-            dicatat permanen di Audit Trail (
-            <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] text-slate-800">
-              WAIVE_PENALTY
-            </code>
-            ).
+            pada {invoiceNo} akan dihapus dan dicatat permanen di Audit Log.
           </DialogDescription>
         </DialogHeader>
 

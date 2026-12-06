@@ -36,11 +36,15 @@ export interface TaxRateSettings {
   krPcTax: number;
   thPcTax: number;
   jpPcTax: number;
-  nonPcPerKg: number;
+  nonPcPerGram: number;
 }
 
 export interface StorageSettings {
   maxDurationDays: number;
+}
+
+export interface CsContactSettings {
+  csContact: string;
 }
 
 export interface AppSettings {
@@ -51,5 +55,6 @@ export interface AppSettings {
   penaltyRules: PenaltyRulesSettings;
   taxRate: TaxRateSettings;
   storage: StorageSettings;
+  csContact: CsContactSettings;
 }
 
