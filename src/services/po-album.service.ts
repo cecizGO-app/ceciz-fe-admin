@@ -1,366 +1,212 @@
-import type { PoAlbumOrder } from "@/types/po-album";
+import type {
+  PoAlbumOrder,
+  PaymentMethodType,
+  PoTrackingStatus,
+} from "@/types/po-album";
+import { PO_TRACKING_STATUS_LIST } from "@/types/po-album";
 
 const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
 
-export const initialPoAlbumOrders: PoAlbumOrder[] = [
-  {
-    id: "po-1",
-    batch: "KR-021",
-    buyer: "@nadyasalsa",
-    buyerName: "Nadya Salsabila",
-    album: "RIIZE 2nd Album",
-    member: "Shotaro",
-    qty: 1,
-    dp: 150000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 155000,
-    fpDone: true,
-    fpMethod: "QRIS",
-    co: "Completed",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-2",
-    batch: "KR-ALB-07",
-    buyer: "@adelineptr",
-    buyerName: "Adeline Putri",
-    album: "CATBBI Album Ver.",
-    member: "CATBBI",
-    qty: 1,
-    dp: 205000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 100000,
-    fpDone: true,
-    fpMethod: "BCA",
-    co: "Order Submitted",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-3",
-    batch: "KR-ALB-07",
-    buyer: "@circenbl",
-    buyerName: "Clarissa Nabilla",
-    album: "CATBBI Album Ver.",
-    member: "CATBBI",
-    qty: 1,
-    dp: 207000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 100000,
-    fpDone: false,
-    fpMethod: "BCA",
-    co: "CO Open",
-    note: "Denda 2k DP",
-    type: "PO Album",
-  },
-  {
-    id: "po-4",
-    batch: "JP-015",
-    buyer: "@raniays",
-    buyerName: "Rania Yusuf",
-    album: "SKZ Japan Album",
-    member: "Hyunjin",
-    qty: 1,
-    dp: 180000,
-    dpDone: true,
-    dpMethod: "SeaBank",
-    fp: 120000,
-    fpDone: true,
-    fpMethod: "SeaBank",
-    co: "Order Submitted",
-    note: "Unsealed",
-    type: "PO Album",
-  },
-  {
-    id: "po-5",
-    batch: "KR-020",
-    buyer: "@mayaputri",
-    buyerName: "Maya Putri",
-    album: "IVE EP Album",
-    member: "Wonyoung",
-    qty: 1,
-    dp: 140000,
-    dpDone: false,
-    dpMethod: "BCA",
-    fp: 140000,
-    fpDone: false,
-    fpMethod: "BCA",
-    co: "Not Started",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-6",
-    batch: "TH-012",
-    buyer: "@ditaang",
-    buyerName: "Dita Anggraini",
-    album: "BUS Photobook",
-    member: "Heart",
-    qty: 1,
-    dp: 120000,
-    dpDone: true,
-    dpMethod: "ShopeePay",
-    fp: 105000,
-    fpDone: true,
-    fpMethod: "ShopeePay",
-    co: "Completed",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-7",
-    batch: "KR-ALB-07",
-    buyer: "@keishaaml",
-    buyerName: "Keisha Amalia",
-    album: "CATBBI Album Ver.",
-    member: "CATBBI",
-    qty: 1,
-    dp: 205000,
-    dpDone: true,
-    dpMethod: "QRIS",
-    fp: 100000,
-    fpDone: false,
-    fpMethod: "QRIS",
-    co: "CO Open",
-    note: "Titip sealed",
-    type: "PO Album",
-  },
-  {
-    id: "po-8",
-    batch: "KR-021",
-    buyer: "@bellakrn",
-    buyerName: "Bella Karina",
-    album: "RIIZE 2nd Album",
-    member: "Anton",
-    qty: 1,
-    dp: 150000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 155000,
-    fpDone: false,
-    fpMethod: "BCA",
-    co: "CO Open",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-9",
-    batch: "KR-021",
-    buyer: "@auliarhm",
-    buyerName: "Aulia Rahma",
-    album: "RIIZE 2nd Album",
-    member: "Wonbin",
-    qty: 1,
-    dp: 150000,
-    dpDone: true,
-    dpMethod: "SeaBank",
-    fp: 155000,
-    fpDone: false,
-    fpMethod: "SeaBank",
-    co: "Order Submitted",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-10",
-    batch: "JP-015",
-    buyer: "@laraswl",
-    buyerName: "Laras Wulandari",
-    album: "SKZ Japan Album",
-    member: "Felix",
-    qty: 1,
-    dp: 180000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 120000,
-    fpDone: false,
-    fpMethod: "BCA",
-    co: "Order Submitted",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-11",
-    batch: "KR-020",
-    buyer: "@talianov",
-    buyerName: "Talia Novita",
-    album: "IVE EP Album",
-    member: "Yujin",
-    qty: 1,
-    dp: 140000,
-    dpDone: true,
-    dpMethod: "QRIS",
-    fp: 140000,
-    fpDone: false,
-    fpMethod: "QRIS",
-    co: "Not Started",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-12",
-    batch: "TH-012",
-    buyer: "@gitamhr",
-    buyerName: "Gita Maharani",
-    album: "BUS Photobook",
-    member: "Phinyo",
-    qty: 1,
-    dp: 120000,
-    dpDone: false,
-    dpMethod: "ShopeePay",
-    fp: 105000,
-    fpDone: false,
-    fpMethod: "ShopeePay",
-    co: "Not Started",
-    note: "",
-    type: "PO Album",
-  },
-  {
-    id: "po-13",
-    batch: "KR-020",
-    buyer: "@shafirazh",
-    buyerName: "Shafira Zahra",
-    album: "IVE EP Album",
-    member: "All Member",
-    qty: 1,
-    dp: 140000,
-    dpDone: true,
-    dpMethod: "BCA",
-    fp: 140000,
-    fpDone: true,
-    fpMethod: "BCA",
-    co: "Order Submitted",
-    note: "Titip unsealed",
-    type: "PO Album",
-  },
-  {
-    id: "po-14",
-    batch: "JP-015",
-    buyer: "@citranbl",
-    buyerName: "Citra Nabila",
-    album: "SKZ Japan Album",
-    member: "Bang Chan",
-    qty: 1,
-    dp: 180000,
-    dpDone: true,
-    dpMethod: "QRIS",
-    fp: 120000,
-    fpDone: true,
-    fpMethod: "QRIS",
-    co: "Completed",
-    note: "",
-    type: "PO Album",
-  },
-];
+function mapBackendMethod(method?: unknown): PaymentMethodType {
+  const m = String(method ?? "BCA").toUpperCase();
+  if (m === "QRIS") return "QRIS";
+  if (m === "SEABANK") return "SeaBank";
+  if (m === "SPAY" || m === "SHOPEEPAY") return "ShopeePay";
+  return "BCA";
+}
+
+function mapFrontendMethodToBackend(method?: PaymentMethodType): "BCA" | "QRIS" | "SEABANK" | "SPAY" {
+  switch (method) {
+    case "QRIS":
+      return "QRIS";
+    case "SeaBank":
+      return "SEABANK";
+    case "ShopeePay":
+      return "SPAY";
+    default:
+      return "BCA";
+  }
+}
+
+function mapBackendTrackingStatus(raw?: unknown): PoTrackingStatus {
+  const s = String(raw ?? "PO").toUpperCase().replace(/\s+/g, "_");
+  if ((PO_TRACKING_STATUS_LIST as string[]).includes(s)) {
+    return s as PoTrackingStatus;
+  }
+  return "PO";
+}
+
+function normalizeBackendPoAlbum(raw: Record<string, unknown>): PoAlbumOrder {
+  const buyerObj = (raw.buyer as Record<string, unknown> | undefined) || {};
+  const idLine = buyerObj.idLine ? String(buyerObj.idLine).trim() : "";
+  const buyerName = String(buyerObj.dnLine ?? buyerObj.name ?? raw.buyerName ?? "Buyer");
+  const buyerHandle = idLine
+    ? `@${idLine.replace(/^@/, "")}`
+    : buyerObj.email
+      ? String(buyerObj.email)
+      : buyerName;
+
+  const dp = Number(raw.dpAmount ?? raw.dp ?? 0) || 0;
+  const fp = Number(raw.fpAmount ?? raw.fp ?? 0) || 0;
+  const qty = Number(raw.qty ?? 1) || 1;
+  const harga = Number(raw.harga ?? Math.round((dp + fp) / Math.max(1, qty))) || 0;
+
+  return {
+    id: String(raw.id ?? ""),
+    batch: String(raw.batchNumber ?? raw.batch ?? "-"),
+    buyerId: String(buyerObj.id ?? raw.buyerId ?? ""),
+    buyer: buyerHandle,
+    buyerName,
+    album: String(raw.itemName ?? raw.album ?? "-"),
+    member: String(raw.memberName ?? raw.member ?? "All Member"),
+    qty,
+    harga,
+    dp,
+    dpDone: Boolean(raw.dpPaid ?? raw.dpDone),
+    dpMethod: mapBackendMethod(raw.dpMethod),
+    fp,
+    fpDone: Boolean(raw.fpPaid ?? raw.fpDone),
+    fpMethod: mapBackendMethod(raw.fpMethod),
+    trackingStatus: mapBackendTrackingStatus(raw.trackingStatus),
+    note: raw.notes != null ? String(raw.notes) : raw.note ? String(raw.note) : "",
+    createdAt: raw.createdAt ? String(raw.createdAt) : undefined,
+  };
+}
 
 export async function fetchPoAlbumOrders(): Promise<PoAlbumOrder[]> {
-  try {
-    const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-    });
+  const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums?limit=100`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+  });
 
-    if (!res.ok) {
-      throw new Error(`Server returned ${res.status}`);
-    }
-
-    const json = await res.json();
-    if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-      return json.data as PoAlbumOrder[];
-    }
-  } catch (err) {
-    console.warn("fetchPoAlbumOrders fallback to mock data:", err);
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memuat daftar PO Album (HTTP ${res.status})`,
+    );
   }
 
-  return initialPoAlbumOrders;
+  const rawList: Array<Record<string, unknown>> = Array.isArray(json?.data)
+    ? json.data
+    : Array.isArray(json?.data?.items)
+      ? json.data.items
+      : Array.isArray(json)
+        ? json
+        : [];
+
+  return rawList.map(normalizeBackendPoAlbum);
 }
 
 export async function savePoAlbumBatch(
-  newOrders: Omit<PoAlbumOrder, "id">[]
+  newOrders: Omit<PoAlbumOrder, "id">[],
 ): Promise<PoAlbumOrder[]> {
-  try {
-    const payload = {
-      items: newOrders.map((o) => ({
-        batchNumber: o.batch,
-        buyerHandle: o.buyer,
-        itemName: o.album,
-        member: o.member,
-        qty: o.qty,
-        harga: o.dp + o.fp,
-        dpAmount: o.dp,
-        dpMethod: o.dpMethod,
-        dpDone: o.dpDone,
-        fpAmount: o.fp,
-        fpMethod: o.fpMethod,
-        fpDone: o.fpDone,
-        coStatus: o.co,
-        type: o.type,
-        notes: o.note,
-      })),
-    };
+  if (newOrders.length === 0) return [];
 
-    const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
+  const first = newOrders[0];
+  const payload = {
+    batchNumber: first.batch,
+    itemName: first.album,
+    orderType: "PO_ALBUM",
+    trackingStatus: first.trackingStatus || "PO",
+    items: newOrders.map((o) => ({
+      buyerId: o.buyerId || o.buyer,
+      buyerName: o.buyerName || o.buyer,
+      memberName: o.member || undefined,
+      qty: o.qty || 1,
+      harga: o.harga > 0 ? o.harga : o.dp + o.fp,
+      dpAmount: o.dp,
+      dpMethod: mapFrontendMethodToBackend(o.dpMethod),
+      dpPaid: o.dpDone,
+      fpAmount: o.fp > 0 ? o.fp : null,
+      fpMethod: o.fp > 0 || o.fpDone ? mapFrontendMethodToBackend(o.fpMethod) : null,
+      fpPaid: o.fpDone,
+      notes: o.note?.trim() || null,
+    })),
+  };
 
-    if (res.ok) {
-      const json = await res.json();
-      if (json.success && Array.isArray(json.data)) {
-        return json.data;
-      }
-    }
-  } catch (err) {
-    console.warn("savePoAlbumBatch fallback to local storage:", err);
+  const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal menyimpan PO Album ke server (HTTP ${res.status})`,
+    );
   }
 
-  // Fallback to generating IDs locally
-  const baseTime = Date.now();
-  return newOrders.map((o, idx) => ({
-    ...o,
-    id: `local-po-${baseTime}-${idx}`,
-  }));
+  const rawList: Array<Record<string, unknown>> = Array.isArray(json?.data)
+    ? json.data
+    : Array.isArray(json?.data?.items)
+      ? json.data.items
+      : json?.data
+        ? [json.data]
+        : [];
+
+  return rawList.map(normalizeBackendPoAlbum);
 }
 
 export async function updatePoAlbumOrder(
   id: string,
-  updated: Partial<PoAlbumOrder>
-): Promise<boolean> {
-  try {
-    const payload: Record<string, any> = {};
-    if (updated.batch) payload.batchNumber = updated.batch;
-    if (updated.album) payload.itemName = updated.album;
-    if (updated.member !== undefined) payload.member = updated.member;
-    if (updated.qty !== undefined) payload.qty = updated.qty;
-    if (updated.dp !== undefined) payload.dpAmount = updated.dp;
-    if (updated.dpMethod) payload.dpMethod = updated.dpMethod;
-    if (updated.dpDone !== undefined) payload.dpDone = updated.dpDone;
-    if (updated.fp !== undefined) payload.fpAmount = updated.fp;
-    if (updated.fpMethod) payload.fpMethod = updated.fpMethod;
-    if (updated.fpDone !== undefined) payload.fpDone = updated.fpDone;
-    if (updated.co) payload.coStatus = updated.co;
-    if (updated.type) payload.type = updated.type;
-    if (updated.note !== undefined) payload.notes = updated.note;
+  updated: Partial<PoAlbumOrder>,
+): Promise<PoAlbumOrder | null> {
+  const payload: Record<string, unknown> = {};
+  if (updated.batch) payload.batchNumber = updated.batch;
+  if (updated.album) payload.itemName = updated.album;
+  if (updated.member !== undefined) payload.memberName = updated.member || null;
+  if (updated.qty !== undefined) payload.qty = updated.qty;
+  if (updated.harga !== undefined) payload.harga = updated.harga;
+  if (updated.dp !== undefined) payload.dpAmount = updated.dp;
+  if (updated.dpMethod) payload.dpMethod = mapFrontendMethodToBackend(updated.dpMethod);
+  if (updated.dpDone !== undefined) payload.dpPaid = updated.dpDone;
+  if (updated.fp !== undefined) payload.fpAmount = updated.fp;
+  if (updated.fpMethod) payload.fpMethod = mapFrontendMethodToBackend(updated.fpMethod);
+  if (updated.fpDone !== undefined) payload.fpPaid = updated.fpDone;
+  if (updated.trackingStatus) payload.trackingStatus = updated.trackingStatus;
+  if (updated.note !== undefined) payload.notes = updated.note?.trim() || null;
 
-    const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
+  const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
 
-    return res.ok;
-  } catch (err) {
-    console.warn("updatePoAlbumOrder error:", err);
-    return false;
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memperbarui PO Album (HTTP ${res.status})`,
+    );
+  }
+
+  return json?.data ? normalizeBackendPoAlbum(json.data as Record<string, unknown>) : null;
+}
+
+export async function deletePoAlbumOrder(id: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/po-albums/${id}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal menghapus PO Album (HTTP ${res.status})`,
+    );
   }
 }

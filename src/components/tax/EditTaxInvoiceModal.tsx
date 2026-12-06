@@ -376,7 +376,6 @@ const EditTaxInvoiceForm: React.FC<EditFormProps> = ({
         <div>
           <label className="text-xs font-semibold text-[#18181B] block mb-1.5 flex items-center justify-between">
             <span>Deadline (Tanggal &amp; Waktu)</span>
-            <span className="text-[10px] text-[#71717A]">DateTime PRD</span>
           </label>
           <div className="relative">
             <input

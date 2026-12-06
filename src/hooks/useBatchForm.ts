@@ -9,6 +9,7 @@ import type { BuyerOption, CountryCode, OrderRow } from "@/types/batch";
 import { calculateBatchPreview } from "@/lib/calculations/batch-preview";
 import {
   DEFAULT_PRD_FEE_REKAP_TIERS,
+  calculateFeeRekap,
   type FeeRekapTier,
 } from "@/lib/calculations/fee-rekap";
 import { settingsService } from "@/services/settings.service";
@@ -359,11 +360,12 @@ export function useBatchForm(isEditMode = false) {
       setShippingWHForeign(0);
       setFeeWarehouse(0);
       setFeeProxy(0);
-      setFeeNyelem(settingsFeeNyelem);
+      // Sesuai detailing-logic.pdf hal. 8: Fee Nyelem khusus INA pakai tabel tiered (2 pcs = Rp 4.000)
+      setFeeNyelem(calculateFeeRekap(2, settingsFeeRekapTiers).fee);
       setFeeGO(4000); // 2 pcs * 2.000 (default PRD B §7.4: 2k/pc)
       setHargaCOShopeeSeller(15000); // Harga CO Shopee dari seller
       setBatchName("WTS Batch Ready INA (Split PC NCT Dream)");
-      setCatatan("Batch INA: Pengiriman lokal via J&T/SiCepat.");
+      setCatatan("Batch INA: Pengiriman lokal via J&T/SiCepat. Fee nyelem INA otomatis mengikuti tabel tiered per batch.");
       setOrderRows([
         {
           id: "ina_1",
@@ -472,7 +474,11 @@ export function useBatchForm(isEditMode = false) {
     batchNumber: number;
     batchDate: string;
     rateHarian?: number | string | null;
+    rateSeller?: number | string | null;
     shippingFee?: number | string | null;
+    hargaCOShopeeSeller?: number | string | null;
+    whName?: string | null;
+    tracking?: { whName?: string | null } | null;
     feeWh?: number | string | null;
     feeProxy?: number | string | null;
     feeNyelem?: number | string;
@@ -499,9 +505,14 @@ export function useBatchForm(isEditMode = false) {
     }
     if (batch.rateHarian != null) {
       setKursRate(Number(batch.rateHarian) || 0);
-      setRateSeller(Number(batch.rateHarian) || 0);
+      setRateSeller(Number(batch.rateSeller ?? batch.rateHarian) || 0);
     }
     if (batch.shippingFee != null) setShippingWHForeign(Number(batch.shippingFee) || 0);
+    if (batch.hargaCOShopeeSeller != null) {
+      setHargaCOShopeeSeller(Number(batch.hargaCOShopeeSeller) || 0);
+    }
+    const resolvedWh = batch.whName || batch.tracking?.whName;
+    if (resolvedWh) setWarehouseTujuan(resolvedWh);
     if (batch.feeWh != null) setFeeWarehouse(Number(batch.feeWh) || 0);
     if (batch.feeProxy != null) setFeeProxy(Number(batch.feeProxy) || 0);
     if (batch.feeNyelem != null) setFeeNyelem(Number(batch.feeNyelem) || 0);

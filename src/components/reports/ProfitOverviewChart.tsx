@@ -18,7 +18,16 @@ export const ProfitOverviewChart: React.FC<ProfitOverviewChartProps> = ({
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  const maxVal = Math.max(...trends.map((t) => Math.max(t.revenue, t.profit * 2.5)), 25000000);
+  const safeTrends = trends.map((t) => ({
+    ...t,
+    revenue: Number(t.revenue) || 0,
+    profit: Number(t.profit) || 0,
+  }));
+
+  const maxVal = Math.max(
+    ...safeTrends.map((t) => Math.max(t.revenue, Math.abs(t.profit) * 2.5)),
+    1000000,
+  );
 
   return (
     <Card className="rounded-[20px] border border-[#FBCFE8]/60 shadow-xs bg-white">
@@ -48,13 +57,13 @@ export const ProfitOverviewChart: React.FC<ProfitOverviewChartProps> = ({
       <CardContent className="pt-6 pb-4">
         {/* Relative Bar Container */}
         <div className="h-48 w-full flex items-end gap-3 sm:gap-6 pt-6 px-2">
-          {trends.map((item, idx) => {
+          {safeTrends.map((item, idx) => {
             const heightPercent = Math.round((item.revenue / maxVal) * 100);
             const isHovered = hoveredIndex === idx;
 
             return (
               <div
-                key={item.month}
+                key={`${item.month}-${idx}`}
                 onMouseEnter={() => setHoveredIndex(idx)}
                 onMouseLeave={() => setHoveredIndex(null)}
                 className="flex-1 flex flex-col items-center h-full justify-end group cursor-pointer relative"
@@ -62,7 +71,7 @@ export const ProfitOverviewChart: React.FC<ProfitOverviewChartProps> = ({
                 {/* Tooltip on hover */}
                 {isHovered && (
                   <div className="absolute -top-12 z-20 bg-[#18181B] text-white text-[11px] py-1.5 px-2.5 rounded-[8px] shadow-lg whitespace-nowrap pointer-events-none animate-in fade-in zoom-in-95 duration-150">
-                    <p className="font-semibold">{item.month} 2026</p>
+                    <p className="font-semibold">{item.month}</p>
                     <p className="text-sky-300">Rev: {formatRupiah(item.revenue)}</p>
                     <p className="text-emerald-300">Laba: {formatRupiah(item.profit)}</p>
                   </div>

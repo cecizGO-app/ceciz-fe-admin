@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   XCircle,
   ReceiptText,
+  Eye,
+  Loader2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { TablePagination } from "@/components/verification/TablePagination";
@@ -41,10 +43,15 @@ import {
 import {
   getAdminInvoicesApi,
   getAdminInvoiceStatsApi,
+  getAdminInvoiceDetailApi,
   generateBatchInvoicesApi,
   waiveInvoicePenaltyApi,
 } from "@/services/invoice.service";
-import { getBatchesApi, type BackendBatch } from "@/services/batch.service";
+import {
+  getBatchesApi,
+  getBatchByIdApi,
+  type BackendBatch,
+} from "@/services/batch.service";
 import type {
   AdminInvoiceItem,
   AdminInvoiceStats,
@@ -99,10 +106,16 @@ export const InvoiceAdminPage: React.FC = () => {
     safePage * PAGE_SIZE,
   );
 
-  // Generate Modal
+  // Generate Modal + Batch Preview
   const [generateOpen, setGenerateOpen] = useState(false);
   const [selectedBatchId, setSelectedBatchId] = useState("");
   const [deadlineInput, setDeadlineInput] = useState("");
+  const [previewBatch, setPreviewBatch] = useState<BackendBatch | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+
+  // Detail Modal
+  const [detailTarget, setDetailTarget] = useState<AdminInvoiceItem | null>(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
   // Waive Penalty Modal
   const [waiveTarget, setWaiveTarget] = useState<AdminInvoiceItem | null>(null);
@@ -149,6 +162,42 @@ export const InvoiceAdminPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Load preview rincian buyer sebelum Generate Invoice
+  useEffect(() => {
+    if (!generateOpen || !selectedBatchId) {
+      setPreviewBatch(null);
+      return;
+    }
+    let active = true;
+    setIsLoadingPreview(true);
+    getBatchByIdApi(selectedBatchId)
+      .then((b) => {
+        if (active) setPreviewBatch(b);
+      })
+      .catch(() => {
+        if (active) setPreviewBatch(null);
+      })
+      .finally(() => {
+        if (active) setIsLoadingPreview(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [generateOpen, selectedBatchId]);
+
+  const handleOpenDetail = async (inv: AdminInvoiceItem) => {
+    setDetailTarget(inv);
+    setIsLoadingDetail(true);
+    try {
+      const full = await getAdminInvoiceDetailApi(inv.id);
+      setDetailTarget(full);
+    } catch {
+      // Tetap tampilkan ringkasan dari list jika detail endpoint gagal
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  };
 
   const handleGenerateInvoices = async () => {
     if (!selectedBatchId) {
@@ -245,11 +294,10 @@ export const InvoiceAdminPage: React.FC = () => {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-[12px] border text-xs flex items-center gap-2.5 ${
-            feedback.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-700"
-          }`}
+          className={`px-4 py-3 rounded-[12px] border text-xs flex items-center gap-2.5 ${feedback.type === "success"
+            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+            : "bg-rose-50 border-rose-200 text-rose-700"
+            }`}
         >
           {feedback.type === "success" ? (
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -271,7 +319,7 @@ export const InvoiceAdminPage: React.FC = () => {
             {formatIDR(stats.totalOutstandingAmount)}
           </div>
           <p className="text-xs text-[#71717A]">
-            {stats.unpaidCount + stats.overdueCount} invoice belum lunas
+            {stats.unpaidCount} invoice belum lunas
           </p>
         </Card>
 
@@ -292,9 +340,8 @@ export const InvoiceAdminPage: React.FC = () => {
             <span>Overdue &amp; Denda</span>
           </div>
           <div
-            className={`text-[24px] sm:text-[28px] font-bold tracking-tight mt-1 truncate ${
-              stats.totalPenaltyAmount > 0 ? "text-[#DC2626]" : "text-[#18181B]"
-            }`}
+            className={`text-[24px] sm:text-[28px] font-bold tracking-tight mt-1 truncate ${stats.totalPenaltyAmount > 0 ? "text-[#DC2626]" : "text-[#18181B]"
+              }`}
           >
             {formatIDR(stats.totalPenaltyAmount)}
           </div>
@@ -417,21 +464,33 @@ export const InvoiceAdminPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {inv.penaltyAmount > 0 && !inv.penaltyWaived && inv.status !== "PAID" && (
+                  <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        setWaiveTarget(inv);
-                        setWaiveReason("");
-                      }}
-                      className="w-full h-9 rounded-[10px] border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold gap-1.5 cursor-pointer"
+                      onClick={() => handleOpenDetail(inv)}
+                      className="flex-1 h-9 rounded-[10px] border-[#FBCFE8] bg-white hover:bg-[#FFF5FA] text-[#EC4899] text-xs font-semibold gap-1.5 cursor-pointer"
                     >
-                      <ShieldOff className="w-3.5 h-3.5" />
-                      <span>Waive Denda</span>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Detail</span>
                     </Button>
-                  )}
+                    {inv.penaltyAmount > 0 && !inv.penaltyWaived && inv.status !== "PAID" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setWaiveTarget(inv);
+                          setWaiveReason("");
+                        }}
+                        className="flex-1 h-9 rounded-[10px] border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold gap-1.5 cursor-pointer"
+                      >
+                        <ShieldOff className="w-3.5 h-3.5" />
+                        <span>Waive Denda</span>
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -439,132 +498,142 @@ export const InvoiceAdminPage: React.FC = () => {
             {/* Desktop / Tablet Table (md+) */}
             <div className="hidden md:block overflow-x-auto">
               <div className="rounded-[14px] border border-[#FCE7F3] overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-[#FFF5FA] border-b border-[#FCE7F3] hover:bg-[#FFF5FA]">
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                      Buyer
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                      Batch
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-right">
-                      Tagihan
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-right">
-                      Denda
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                      Deadline
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                      Status
-                    </TableHead>
-                    <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-center">
-                      Aksi
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {paginatedInvoices.map((inv) => (
-                    <TableRow
-                      key={inv.id}
-                      className="border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/40 transition-colors"
-                    >
-                      <TableCell className="py-3.5">
-                        <div className="font-bold text-xs text-[#18181B] leading-tight">
-                          {inv.buyerName}
-                        </div>
-                        <div className="text-[11px] text-[#71717A] mt-0.5">
-                          {inv.buyerHandle}
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3.5">
-                        <div className="font-semibold text-xs text-[#EC4899]">
-                          {inv.batchCode}
-                        </div>
-                        <div className="text-[11px] text-[#71717A] truncate max-w-[180px]">
-                          {inv.batchTitle}
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3.5 text-right font-bold text-xs text-[#18181B] whitespace-nowrap">
-                        {formatIDR(inv.amount)}
-                      </TableCell>
-                      <TableCell className="py-3.5 text-right text-xs whitespace-nowrap">
-                        {inv.penaltyWaived ? (
-                          <span className="text-emerald-600 font-medium">Waived</span>
-                        ) : inv.penaltyAmount > 0 ? (
-                          <span className="text-[#DC2626] font-bold">
-                            +{formatIDR(inv.penaltyAmount)}
-                          </span>
-                        ) : (
-                          <span className="text-[#A1A1AA]">Rp 0</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="py-3.5 text-xs text-[#71717A] whitespace-nowrap">
-                        {formatDate(inv.deadlinePayment)}
-                      </TableCell>
-                      <TableCell className="py-3.5">
-                        <InvoiceStatusBadge status={inv.status} />
-                      </TableCell>
-                      <TableCell className="py-3.5 text-center">
-                        {inv.penaltyAmount > 0 && !inv.penaltyWaived && inv.status !== "PAID" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setWaiveTarget(inv);
-                              setWaiveReason("");
-                            }}
-                            className="h-8 px-2.5 rounded-[9px] border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-semibold gap-1 cursor-pointer"
-                          >
-                            <ShieldOff className="w-3.5 h-3.5" />
-                            <span>Waive</span>
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-[#A1A1AA] italic">Done</span>
-                        )}
-                      </TableCell>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-[#FFF5FA] border-b border-[#FCE7F3] hover:bg-[#FFF5FA]">
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
+                        Buyer
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
+                        Batch
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-right">
+                        Tagihan
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-right">
+                        Denda
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
+                        Deadline
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
+                        Status
+                      </TableHead>
+                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase text-center">
+                        Aksi
+                      </TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedInvoices.map((inv) => (
+                      <TableRow
+                        key={inv.id}
+                        className="border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/40 transition-colors"
+                      >
+                        <TableCell className="py-3.5">
+                          <div className="font-bold text-xs text-[#18181B] leading-tight">
+                            {inv.buyerName}
+                          </div>
+                          <div className="text-[11px] text-[#71717A] mt-0.5">
+                            {inv.buyerHandle}
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-3.5">
+                          <div className="font-semibold text-xs text-[#EC4899]">
+                            {inv.batchCode}
+                          </div>
+                          <div className="text-[11px] text-[#71717A] truncate max-w-[180px]">
+                            {inv.batchTitle}
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-3.5 text-right font-bold text-xs text-[#18181B] whitespace-nowrap">
+                          {formatIDR(inv.amount)}
+                        </TableCell>
+                        <TableCell className="py-3.5 text-right text-xs whitespace-nowrap">
+                          {inv.penaltyWaived ? (
+                            <span className="text-emerald-600 font-medium">Waived</span>
+                          ) : inv.penaltyAmount > 0 ? (
+                            <span className="text-[#DC2626] font-bold">
+                              +{formatIDR(inv.penaltyAmount)}
+                            </span>
+                          ) : (
+                            <span className="text-[#A1A1AA]">Rp 0</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3.5 text-xs text-[#71717A] whitespace-nowrap">
+                          {formatDate(inv.deadlinePayment)}
+                        </TableCell>
+                        <TableCell className="py-3.5">
+                          <InvoiceStatusBadge status={inv.status} />
+                        </TableCell>
+                        <TableCell className="py-3.5 text-center">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleOpenDetail(inv)}
+                              className="h-8 px-2.5 rounded-[9px] border-[#FBCFE8] bg-white hover:bg-[#FFF5FA] text-[#EC4899] text-[11px] font-semibold gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Detail</span>
+                            </Button>
+                            {inv.penaltyAmount > 0 && !inv.penaltyWaived && inv.status !== "PAID" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setWaiveTarget(inv);
+                                  setWaiveReason("");
+                                }}
+                                className="h-8 px-2.5 rounded-[9px] border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-semibold gap-1 cursor-pointer"
+                              >
+                                <ShieldOff className="w-3.5 h-3.5" />
+                                <span>Waive</span>
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <TablePagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                startIndex={startIndex}
+                endIndex={endIndex}
+                totalCount={invoices.length}
+                itemLabel="invoice"
+                onPageChange={setCurrentPage}
+              />
             </div>
-            <TablePagination
-              currentPage={safePage}
-              totalPages={totalPages}
-              startIndex={startIndex}
-              endIndex={endIndex}
-              totalCount={invoices.length}
-              itemLabel="invoice"
-              onPageChange={setCurrentPage}
-            />
-          </div>
-          <div className="md:hidden rounded-[14px] border border-[#FCE7F3] overflow-hidden bg-white">
-            <TablePagination
-              currentPage={safePage}
-              totalPages={totalPages}
-              startIndex={startIndex}
-              endIndex={endIndex}
-              totalCount={invoices.length}
-              itemLabel="invoice"
-              onPageChange={setCurrentPage}
-            />
-          </div>
+            <div className="md:hidden rounded-[14px] border border-[#FCE7F3] overflow-hidden bg-white">
+              <TablePagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                startIndex={startIndex}
+                endIndex={endIndex}
+                totalCount={invoices.length}
+                itemLabel="invoice"
+                onPageChange={setCurrentPage}
+              />
+            </div>
           </>
         )}
       </Card>
 
-      {/* Generate Invoice Modal */}
+      {/* Generate Invoice Modal + Preview */}
       <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
-        <DialogContent className="sm:max-w-md rounded-[18px] border-[#FBCFE8]">
+        <DialogContent className="sm:max-w-lg rounded-[18px] border-[#FBCFE8]">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-[#18181B]">
               Generate Invoice Batch
             </DialogTitle>
             <DialogDescription className="text-xs text-[#71717A]">
-              Terbitkan invoice otomatis untuk seluruh buyer yang terdaftar dalam batch terpilih.
+              Preview buyer &amp; nominal sebelum menerbitkan invoice otomatis untuk seluruh buyer pada batch terpilih.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -594,6 +663,79 @@ export const InvoiceAdminPage: React.FC = () => {
                 className="h-10 rounded-[10px] border-[#FBCFE8] text-xs"
               />
             </div>
+
+            {selectedBatchId && (
+              <div className="rounded-[12px] border border-[#FBCFE8]/80 bg-[#FFF5FA]/50 p-3 space-y-2">
+                <div className="text-[11px] font-bold text-[#EC4899] uppercase tracking-wider">
+                  Preview Tagihan per Buyer
+                </div>
+                {isLoadingPreview ? (
+                  <div className="flex items-center gap-2 text-xs text-[#71717A] py-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#EC4899]" />
+                    <span>Memuat rincian buyer batch...</span>
+                  </div>
+                ) : previewBatch?.items && previewBatch.items.length > 0 ? (
+                  (() => {
+                    const grouped = new Map<
+                      string,
+                      { buyerName: string; pcs: number; total: number; missingJp: boolean }
+                    >();
+                    for (const it of previewBatch.items) {
+                      const key = it.buyerId || it.buyerName || "buyer";
+                      const prev = grouped.get(key) || {
+                        buyerName: it.buyerName || "Buyer",
+                        pcs: 0,
+                        total: 0,
+                        missingJp: false,
+                      };
+                      const price =
+                        previewBatch.countryCode === "JP"
+                          ? Number(it.hargaJualPerBuyer || 0)
+                          : Number(it.hargaPerBuyer || 0);
+                      prev.pcs += Number(it.pcs) || 1;
+                      prev.total += price;
+                      if (previewBatch.countryCode === "JP" && !it.hargaJualPerBuyer) {
+                        prev.missingJp = true;
+                      }
+                      grouped.set(key, prev);
+                    }
+                    const rows = Array.from(grouped.values());
+                    const hasMissingJp = rows.some((r) => r.missingJp);
+                    return (
+                      <div className="space-y-2">
+                        {hasMissingJp && (
+                          <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-[8px] px-2.5 py-1.5">
+                            Sebagian item JP belum memiliki <strong>Harga Jual per Buyer</strong>. Buyer JP hanya melihat tagihan setelah harga jual diisi.
+                          </div>
+                        )}
+                        <div className="max-h-40 overflow-y-auto divide-y divide-[#FCE7F3] text-xs bg-white rounded-[8px] border border-[#FCE7F3] px-2.5">
+                          {rows.map((r, i) => (
+                            <div key={i} className="py-1.5 flex items-center justify-between gap-2">
+                              <span className="font-medium text-[#18181B] truncate">
+                                {r.buyerName} <span className="text-[#71717A]">({r.pcs} pc)</span>
+                              </span>
+                              <span className="font-bold text-[#EC4899] shrink-0">
+                                {r.missingJp ? "Belum diisi" : formatIDR(r.total)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+                          <span>Total {rows.length} buyer · {previewBatch.items.length} pcs</span>
+                          <span className="font-bold text-[#18181B]">
+                            Est. {formatIDR(rows.reduce((s, r) => s + r.total, 0))}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <p className="text-xs text-[#71717A]">
+                    Tidak ditemukan item pada batch ini.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <DialogFooter className="gap-2">
             <Button
@@ -610,7 +752,127 @@ export const InvoiceAdminPage: React.FC = () => {
               onClick={handleGenerateInvoices}
               className="h-9 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white text-xs font-semibold cursor-pointer"
             >
-              Generate Sekarang
+              {isProcessing ? "Memproses..." : "Generate Sekarang"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invoice Detail Modal */}
+      <Dialog
+        open={Boolean(detailTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDetailTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg rounded-[18px] border-[#FBCFE8]">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-[#18181B]">
+              Detail Invoice · {detailTarget?.invoiceCode}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#71717A]">
+              {detailTarget?.buyerName} ({detailTarget?.buyerHandle}) · Batch{" "}
+              <strong className="text-[#EC4899]">{detailTarget?.batchCode}</strong>
+            </DialogDescription>
+          </DialogHeader>
+          {detailTarget && (
+            <div className="space-y-4 py-1 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-[12px] bg-[#FFF5FA] border border-[#FBCFE8]">
+                <div>
+                  <span className="text-[11px] text-[#71717A] block">Total Tagihan (termasuk denda)</span>
+                  <span className="text-xl font-extrabold text-[#18181B]">
+                    {formatIDR(detailTarget.totalDue)}
+                  </span>
+                </div>
+                <InvoiceStatusBadge status={detailTarget.status} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-slate-50/80 p-3 rounded-[12px] border border-slate-100">
+                <div>
+                  <span className="text-[#71717A] block">Tagihan Pokok</span>
+                  <span className="font-bold text-[#18181B]">{formatIDR(detailTarget.amount)}</span>
+                </div>
+                <div>
+                  <span className="text-[#71717A] block">Denda Berjalan</span>
+                  {detailTarget.penaltyWaived ? (
+                    <span className="font-bold text-emerald-600">Rp 0 (Waived)</span>
+                  ) : detailTarget.penaltyAmount > 0 ? (
+                    <span className="font-bold text-[#DC2626]">
+                      +{formatIDR(detailTarget.penaltyAmount)} ({detailTarget.daysLate} hari)
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-[#71717A]">Rp 0</span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-[#71717A] block">Sudah Dibayar</span>
+                  <span className="font-semibold text-emerald-700">{formatIDR(detailTarget.amountPaid)}</span>
+                </div>
+                <div>
+                  <span className="text-[#71717A] block">Deadline</span>
+                  <span className="font-semibold text-[#18181B]">{formatDate(detailTarget.deadlinePayment)}</span>
+                </div>
+              </div>
+
+              {detailTarget.penaltyWaived && detailTarget.penaltyWaiveReason && (
+                <div className="p-2.5 rounded-[10px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px]">
+                  <strong>Alasan Waive Denda:</strong> {detailTarget.penaltyWaiveReason}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="font-bold text-[#18181B] flex items-center justify-between">
+                  <span>Rincian Item ({detailTarget.itemCount} pcs)</span>
+                  {isLoadingDetail && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#EC4899]" />}
+                </div>
+                {detailTarget.items.length > 0 ? (
+                  <div className="rounded-[10px] border border-[#FCE7F3] divide-y divide-[#FCE7F3] max-h-44 overflow-y-auto">
+                    {detailTarget.items.map((it, idx) => (
+                      <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="text-[#18181B] font-medium truncate">
+                          {it.itemName} <span className="text-[#71717A]">×{it.qty}</span>
+                        </span>
+                        <span className="font-bold text-[#18181B] shrink-0">
+                          {formatIDR(it.subtotal)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[#71717A] italic">
+                    {detailTarget.batchTitle} ({detailTarget.itemCount} item)
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            {detailTarget &&
+              detailTarget.penaltyAmount > 0 &&
+              !detailTarget.penaltyWaived &&
+              detailTarget.status !== "PAID" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const t = detailTarget;
+                    setDetailTarget(null);
+                    setWaiveTarget(t);
+                    setWaiveReason("");
+                  }}
+                  className="h-9 rounded-[10px] border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold gap-1.5 cursor-pointer"
+                >
+                  <ShieldOff className="w-3.5 h-3.5" />
+                  <span>Waive Denda</span>
+                </Button>
+              )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDetailTarget(null)}
+              className="h-9 rounded-[10px] text-xs border-[#FBCFE8]"
+            >
+              Tutup
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -630,7 +892,7 @@ export const InvoiceAdminPage: React.FC = () => {
             </DialogTitle>
             <DialogDescription className="text-xs text-[#71717A]">
               Pembebasan denda untuk <strong>{waiveTarget?.buyerName}</strong> ({waiveTarget?.batchCode})
-              akan dicatat secara permanen di AuditLog.
+              akan dicatat permanen di Audit Log.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">

@@ -16,8 +16,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatReadableDateTime } from "@/types/tax";
 import { getTaxPreviewApi } from "@/services/tax.service";
+import { settingsService } from "@/services/settings.service";
 
 interface ReleaseItemPreview {
+  itemId?: string;
   buyerName: string;
   buyerHandle: string;
   batchCode: string;
@@ -26,83 +28,45 @@ interface ReleaseItemPreview {
   category: "PC" | "Non-PC";
   rateAcuan: string;
   qty: number;
+  weightGrams?: number;
   subtotal: number;
 }
-
-const mockUnbilledItems: ReleaseItemPreview[] = [
-  {
-    buyerName: "Maya Putri",
-    buyerHandle: "@mayaputri",
-    batchCode: "CH-025",
-    country: "CH",
-    itemName: "IVE Switch Photocard (3 pcs)",
-    category: "PC",
-    rateAcuan: "Rp 7.000 / pcs",
-    qty: 3,
-    subtotal: 21000,
-  },
-  {
-    buyerName: "Nadya Salsabila",
-    buyerHandle: "@nadyasalsa",
-    batchCode: "KR-019",
-    country: "KR",
-    itemName: "NCT Wish Album (2 pcs)",
-    category: "Non-PC",
-    rateAcuan: "Per berat · 0,8 kg",
-    qty: 2,
-    subtotal: 96000,
-  },
-  {
-    buyerName: "Rania Yusuf",
-    buyerHandle: "@raniays",
-    batchCode: "JP-014",
-    country: "JP",
-    itemName: "SKZ Japan Photocard (2 pcs)",
-    category: "PC",
-    rateAcuan: "Rp 7.000 / pcs",
-    qty: 2,
-    subtotal: 14000,
-  },
-  {
-    buyerName: "Dita Anggraini",
-    buyerHandle: "@ditaang",
-    batchCode: "TH-011",
-    country: "TH",
-    itemName: "BUS Photocard (4 pcs)",
-    category: "PC",
-    rateAcuan: "Rp 7.000 / pcs",
-    qty: 4,
-    subtotal: 28000,
-  },
-  {
-    buyerName: "Shafira Zahra",
-    buyerHandle: "@shafirazh",
-    batchCode: "INA-032",
-    country: "INA",
-    itemName: "Split GO Fee Packing",
-    category: "PC",
-    rateAcuan: "Rp 2.000 / pcs",
-    qty: 1,
-    subtotal: 2000,
-  },
-  {
-    buyerName: "Adinda Kirana",
-    buyerHandle: "@adindakr",
-    batchCode: "CH-028",
-    country: "CH",
-    itemName: "Seventeen FML Benefit (2 pcs)",
-    category: "PC",
-    rateAcuan: "Rp 7.000 / pcs",
-    qty: 2,
-    subtotal: 14000,
-  },
-];
 
 export interface TaxReleaseRequestPayload {
   releaseName: string;
   releasePeriod: string;
   deadlinePayment: string;
+  maxCheckoutDate?: string;
   notes?: string;
+  itemWeights?: Array<{ itemId: string; weightGrams: number }>;
+}
+
+function getDefaultReleaseDates() {
+  const now = new Date();
+  const monthNames = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+  ];
+  const cfg = settingsService.getSettings();
+  const taxDeadlineDays = cfg.penaltyRules?.taxDeadlineDays || 3;
+  const maxStorageDays = cfg.storage?.maxDurationDays || 60;
+
+  const deadline = new Date(now.getTime() + taxDeadlineDays * 24 * 60 * 60 * 1000);
+  const yyyy = deadline.getFullYear();
+  const mm = String(deadline.getMonth() + 1).padStart(2, "0");
+  const dd = String(deadline.getDate()).padStart(2, "0");
+
+  const maxCo = new Date(now.getTime() + maxStorageDays * 24 * 60 * 60 * 1000);
+  return {
+    periodLabel: `${monthNames[now.getMonth()]} ${now.getFullYear()}`,
+    deadlineLocal: `${yyyy}-${mm}-${dd}T23:59`,
+    maxCoIso: maxCo.toISOString(),
+    maxCoDisplay: maxCo.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+  };
 }
 
 interface ReleaseTaxWizardModalProps {
@@ -116,38 +80,70 @@ export const ReleaseTaxWizardModal: React.FC<ReleaseTaxWizardModalProps> = ({
   onOpenChange,
   onSuccessRelease,
 }) => {
+  const defaults = getDefaultReleaseDates();
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
-  const [previewItems, setPreviewItems] = useState<ReleaseItemPreview[]>(mockUnbilledItems);
+  const [previewItems, setPreviewItems] = useState<ReleaseItemPreview[]>([]);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Step 2 Configuration state
-  const [releaseName, setReleaseName] = useState("TAGIHAN TAX 24");
-  const [period, setPeriod] = useState("September 2026");
-  const [deadlineDateTime, setDeadlineDateTime] = useState("2026-09-25T23:59");
+  // Step 2 Configuration state (dinamis mengikuti tanggal & Settings)
+  const [releaseName, setReleaseName] = useState(() => `TAGIHAN TAX ${defaults.periodLabel.toUpperCase()}`);
+  const [period, setPeriod] = useState(defaults.periodLabel);
+  const [deadlineDateTime, setDeadlineDateTime] = useState(defaults.deadlineLocal);
   const [buyerNotes, setBuyerNotes] = useState("");
+  const nonPcRatePerGram = settingsService.getSettings().taxRate?.nonPcPerGram || 85;
 
   useEffect(() => {
     if (!open) return;
     let active = true;
+    setIsLoadingPreview(true);
+    setPreviewError(null);
     getTaxPreviewApi()
       .then((liveItems) => {
-        if (active && liveItems.length > 0) {
-          setPreviewItems(liveItems);
-        }
+        if (!active) return;
+        setPreviewItems(liveItems);
       })
-      .catch(() => {
-        // Fallback ke mockUnbilledItems jika offline
+      .catch((err) => {
+        if (!active) return;
+        setPreviewItems([]);
+        setPreviewError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat daftar item siap tagih tax dari server.",
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoadingPreview(false);
       });
     return () => {
       active = false;
     };
   }, [open]);
 
-  const totalBuyers = new Set(previewItems.map((i) => i.buyerHandle || i.buyerName)).size || 1;
+  const handleUpdateWeight = (idx: number, grams: number) => {
+    const safeGrams = Math.max(0, grams);
+    setPreviewItems((prev) =>
+      prev.map((item, i) =>
+        i === idx
+          ? {
+              ...item,
+              weightGrams: safeGrams,
+              rateAcuan: `Rp ${nonPcRatePerGram.toLocaleString("id-ID")}/gr × ${safeGrams} gr`,
+              subtotal: Math.round(safeGrams * nonPcRatePerGram * Math.max(1, item.qty)),
+            }
+          : item,
+      ),
+    );
+  };
+
+  const totalBuyers = new Set(previewItems.map((i) => i.buyerHandle || i.buyerName)).size;
+  const totalBatches = new Set(previewItems.map((i) => i.batchCode)).size;
   const totalNominal = previewItems.reduce((sum, i) => sum + i.subtotal, 0);
-  const maxCheckoutDate = "24 Nov 2026";
+  const maxCheckoutDate = defaults.maxCoDisplay;
 
   const handleNextStep = () => {
+    if (currentStep === 1 && previewItems.length === 0) return;
     if (currentStep === 1) setCurrentStep(2);
     else if (currentStep === 2) setCurrentStep(3);
   };
@@ -161,11 +157,19 @@ export const ReleaseTaxWizardModal: React.FC<ReleaseTaxWizardModalProps> = ({
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
+      const itemWeights = previewItems
+        .filter((it) => it.category === "Non-PC" && it.itemId && (it.weightGrams || 0) > 0)
+        .map((it) => ({
+          itemId: it.itemId!,
+          weightGrams: it.weightGrams!,
+        }));
       await onSuccessRelease({
         releaseName: releaseName.trim() || "TAGIHAN TAX",
         releasePeriod: period.trim() || releaseName.trim(),
         deadlinePayment: new Date(deadlineDateTime).toISOString(),
+        maxCheckoutDate: defaults.maxCoIso,
         notes: buyerNotes.trim() || undefined,
+        itemWeights: itemWeights.length > 0 ? itemWeights : undefined,
       });
       onOpenChange(false);
       setCurrentStep(1);
@@ -276,63 +280,102 @@ export const ReleaseTaxWizardModal: React.FC<ReleaseTaxWizardModalProps> = ({
             {/* Banner info */}
             <div className="rounded-[14px] bg-[#FFF5FA] border border-[#FBCFE8]/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
               <span className="text-[#18181B] font-medium">
-                Item berstatus <strong className="font-bold">Arrived WH INA</strong> yang belum pernah ditagih tax.
+                Item berstatus <strong className="font-bold">Arrived WH INA / Bisa di CO / Done</strong> yang belum pernah ditagih tax.
               </span>
               <span className="text-[#71717A] font-semibold shrink-0">
-                42 item &middot; 18 buyer &middot; 6 batch
+                {previewItems.length} item &middot; {totalBuyers} buyer &middot; {totalBatches} batch
               </span>
             </div>
 
+            {previewError && (
+              <div className="rounded-[12px] bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium">
+                {previewError}
+              </div>
+            )}
+
             {/* Table Preview Items */}
             <div className="rounded-[16px] border border-[#FBCFE8]/60 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FFF5FA]/50 border-b border-[#FCE7F3] text-[11px] font-bold text-[#71717A] uppercase tracking-wider">
-                    <tr>
-                      <th className="py-3 px-3.5">Buyer</th>
-                      <th className="py-3 px-3.5">Batch</th>
-                      <th className="py-3 px-3.5">Item</th>
-                      <th className="py-3 px-3.5">Kategori</th>
-                      <th className="py-3 px-3.5">Rate Acuan</th>
-                      <th className="py-3 px-3.5 text-right">Subtotal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#FCE7F3]/60">
-                    {previewItems.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-[#FFF5FA]/25 transition-colors">
-                        <td className="py-3 px-3.5 font-semibold text-[#18181B]">
-                          {item.buyerName}
-                        </td>
-                        <td className="py-3 px-3.5">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF0F7] border border-[#FBCFE8] text-[11px] font-bold text-[#EC4899]">
-                            {item.batchCode}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3.5 text-[#18181B] font-medium">
-                          {item.itemName}
-                        </td>
-                        <td className="py-3 px-3.5">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              item.category === "PC"
-                                ? "bg-sky-50 text-sky-700 border border-sky-200"
-                                : "bg-purple-50 text-purple-700 border border-purple-200"
-                            }`}
-                          >
-                            {item.category}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3.5 text-[#71717A]">
-                          {item.rateAcuan}
-                        </td>
-                        <td className="py-3 px-3.5 text-right font-bold text-[#18181B]">
-                          Rp {item.subtotal.toLocaleString("id-ID")}
-                        </td>
+              {isLoadingPreview ? (
+                <div className="py-10 text-center text-xs text-[#71717A]">
+                  Memuat daftar item siap tagih tax dari database...
+                </div>
+              ) : previewItems.length === 0 ? (
+                <div className="py-10 px-4 text-center space-y-1.5 bg-[#FFF5FA]/30">
+                  <p className="text-sm font-semibold text-[#18181B]">
+                    Belum ada item siap dirilis tagihan tax
+                  </p>
+                  <p className="text-xs text-[#71717A]">
+                    Pastikan status tracking batch sudah mencapai minimal <strong>Arrived WH INA</strong> dan belum pernah dirilis tax sebelumnya.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FFF5FA]/50 border-b border-[#FCE7F3] text-[11px] font-bold text-[#71717A] uppercase tracking-wider">
+                      <tr>
+                        <th className="py-3 px-3.5">Buyer</th>
+                        <th className="py-3 px-3.5">Batch</th>
+                        <th className="py-3 px-3.5">Item</th>
+                        <th className="py-3 px-3.5">Kategori</th>
+                        <th className="py-3 px-3.5">Rate / Berat (gr)</th>
+                        <th className="py-3 px-3.5 text-right">Subtotal</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#FCE7F3]/60">
+                      {previewItems.map((item, idx) => (
+                        <tr key={item.itemId || idx} className="hover:bg-[#FFF5FA]/25 transition-colors">
+                          <td className="py-3 px-3.5 font-semibold text-[#18181B]">
+                            {item.buyerName}
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FFF0F7] border border-[#FBCFE8] text-[11px] font-bold text-[#EC4899]">
+                              {item.batchCode}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-[#18181B] font-medium">
+                            {item.itemName}
+                          </td>
+                          <td className="py-3 px-3.5">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                item.category === "PC"
+                                  ? "bg-sky-50 text-sky-700 border border-sky-200"
+                                  : "bg-purple-50 text-purple-700 border border-purple-200"
+                              }`}
+                            >
+                              {item.category}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-[#71717A]">
+                            {item.category === "Non-PC" ? (
+                              <div className="flex items-center gap-1.5">
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  value={item.weightGrams || ""}
+                                  onChange={(e) =>
+                                    handleUpdateWeight(idx, Number(e.target.value) || 0)
+                                  }
+                                  placeholder="gr"
+                                  className="h-7 w-20 text-xs rounded-[8px] border-[#FBCFE8]"
+                                />
+                                <span className="text-[10px] text-[#71717A] whitespace-nowrap">
+                                  gr × Rp {nonPcRatePerGram}
+                                </span>
+                              </div>
+                            ) : (
+                              item.rateAcuan
+                            )}
+                          </td>
+                          <td className="py-3 px-3.5 text-right font-bold text-[#18181B]">
+                            Rp {item.subtotal.toLocaleString("id-ID")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* Bottom buttons Step 1 */}
@@ -395,7 +438,7 @@ export const ReleaseTaxWizardModal: React.FC<ReleaseTaxWizardModalProps> = ({
               <label className="text-xs font-semibold text-[#18181B] block mb-1.5 flex items-center justify-between">
                 <span>Deadline pembayaran (Tanggal &amp; Waktu)</span>
                 <span className="text-[11px] font-normal text-[#71717A]">
-                  Standar PRD: 72 jam sejak rilis
+                  Default: 72 jam sejak rilis
                 </span>
               </label>
               <div className="relative">

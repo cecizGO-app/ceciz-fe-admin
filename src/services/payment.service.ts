@@ -36,6 +36,8 @@ export interface BackendPayment {
     id: string;
     totalAmount: number | string;
     invoiceStatus: string;
+    penaltyAmount?: number | string | null;
+    computedPenalty?: number | string | null;
     batchId?: string;
     batch?: {
       id: string;
@@ -44,6 +46,7 @@ export interface BackendPayment {
       title: string;
     } | null;
   } | null;
+  penaltyAmount?: number | string | null;
   batch?: {
     id?: string;
     code?: string;
@@ -281,16 +284,24 @@ export function mapBackendPaymentToFrontend(p: BackendPayment): PaymentItem {
     notes: cleanNotes || undefined,
   };
 
+  const resolvedPenalty = Number(
+    p.penaltyAmount ??
+      p.invoice?.computedPenalty ??
+      p.invoice?.penaltyAmount ??
+      0,
+  );
+
   return {
     id: p.id,
     buyerName: rawName,
     buyerUsername,
     batchCode,
     nominal: Number(p.amount) || 0,
-    denda: 0,
+    denda: Number.isFinite(resolvedPenalty) ? resolvedPenalty : 0,
     paymentMethod: mapBackendMethodToFrontend(p.paymentMethod),
     uploadDate,
     uploadTime,
+    createdAtIso: !isNaN(d.getTime()) ? d.toISOString() : undefined,
     status: p.verificationStatus,
     source: isFromAdmin ? "Admin" : "Buyer",
     proofImageUrl: p.paymentProofUrl || "",

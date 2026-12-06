@@ -32,9 +32,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
     krPcTax: 6000,
     thPcTax: 7000,
     jpPcTax: 7000,
-    nonPcPerKg: 85000,
+    nonPcPerGram: 85,
   },
   storage: {
     maxDurationDays: 60,
+  },
+  csContact: {
+    csContact: "",
   },
 };

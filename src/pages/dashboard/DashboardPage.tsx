@@ -148,11 +148,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             onNavigateVerifikasi={() => onNavigate?.("verifikasi")}
             onNavigateTracking={() => onNavigate?.("tracking")}
             onNavigateTax={() => onNavigate?.("tax")}
-            onNavigateLaporan={() =>
-              showToast(
-                "Modul Laporan Keuangan (Laba & Gaji) dijadwalkan pada Sprint 3.",
-              )
-            }
+            onNavigateLaporan={() => onNavigate?.("reports")}
           />
 
           <PaymentReviewCard

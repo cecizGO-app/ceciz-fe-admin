@@ -58,8 +58,7 @@ export const RejectTaxProofModal: React.FC<RejectTaxProofModalProps> = ({
             Tolak Bukti Transfer {invoiceNo}
           </DialogTitle>
           <DialogDescription className="text-xs text-[#71717A]">
-            Sesuai aturan PRD, penolakan pembayaran wajib menyertakan alasan
-            yang jelas untuk pembeli ({buyerName}).
+            Penolakan pembayaran wajib menyertakan alasan yang jelas untuk pembeli ({buyerName}).
           </DialogDescription>
         </DialogHeader>
 

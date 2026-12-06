@@ -55,23 +55,23 @@ export const PoAlbumStatsCards: React.FC<PoAlbumStatsCardsProps> = ({
         </div>
       </Card>
 
-      {/* Card 3: Checkout Web Open */}
+      {/* Card 3: Siap di CO / Arrived WH INA */}
       <Card
         size="sm"
         className="p-5 sm:p-6 gap-2 rounded-[20px] bg-surface border border-border/60 shadow-card hover:shadow-hover transition-all"
       >
         <div className="flex items-center gap-2 text-xs font-medium text-ink-2">
           <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
-          <span>Checkout Web Open</span>
+          <span>Siap di CO (Shopee)</span>
         </div>
         <div className="flex items-baseline gap-2 mt-1">
           <span className="text-[24px] sm:text-[28px] font-bold text-ink tracking-tight tabular-nums">
-            {stats.coWebOpen}
+            {stats.readyToCo}
           </span>
-          <span className="text-xs font-medium text-ink-2">batch</span>
+          <span className="text-xs font-medium text-ink-2">pesanan</span>
         </div>
         <div className="text-xs text-ink-2 font-medium">
-          Siap di-checkout admin ke web seller
+          Berstatus Bisa di CO / Arrived WH INA
         </div>
       </Card>
 

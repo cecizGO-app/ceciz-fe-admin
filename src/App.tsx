@@ -21,7 +21,10 @@ import { SettingsPage } from "./pages/settings/SettingsPage";
 import { RolesPermissionsPage } from "./pages/roles/RolesPermissionsPage";
 import { BuyerApprovalPage } from "./pages/buyer-approval/BuyerApprovalPage";
 import { InvoiceAdminPage } from "./pages/invoices/InvoiceAdminPage";
+import { WhInvoicesPage } from "./pages/wh-invoices/WhInvoicesPage";
+import { AuditLogPage } from "./pages/audit-log/AuditLogPage";
 import { AdminLayout } from "./components/layout/AdminLayout";
+import { rolesService } from "./services/roles.service";
 import {
   useSession,
   signOut,
@@ -66,6 +69,27 @@ function AppContent() {
   const backendRole = mapBackendRoleToFrontend(currentUser?.role);
   const userRole: "owner" | "staff" = roleOverride || backendRole || "owner";
 
+  // Hydrate permission matrix live dari backend untuk RBAC guard & sidebar
+  const [, setPermsVersion] = useState(0);
+  useEffect(() => {
+    if (!isAuthorizedAdmin) return;
+    rolesService
+      .fetchPermissionsApi()
+      .then(() => setPermsVersion((v) => v + 1))
+      .catch(() => {});
+  }, [isAuthorizedAdmin]);
+
+  // Helper RBAC Route Guard (PRD Admin §3 & §6.10)
+  const renderOwnerOnly = (element: React.ReactElement) =>
+    userRole === "owner" ? element : <Navigate to="/dashboard" replace />;
+
+  const renderStaffPermitted = (moduleId: string, element: React.ReactElement) =>
+    userRole === "owner" || rolesService.hasStaffAccess(moduleId) ? (
+      element
+    ) : (
+      <Navigate to="/dashboard" replace />
+    );
+
   // Handle logout: clear backend Better Auth session & state
   const handleLogout = async () => {
     try {
@@ -109,11 +133,13 @@ function AppContent() {
     if (p.startsWith("/invoices")) return "invoices";
     if (p.startsWith("/tracking")) return "tracking";
     if (p.startsWith("/tax")) return "tax";
+    if (p.startsWith("/tagihan-pc")) return "tagihan-pc";
     if (p.startsWith("/po-album")) return "po-album";
     if (p.startsWith("/cashflow")) return "cashflow";
     if (p.startsWith("/reports")) return "reports";
     if (p.startsWith("/settings")) return "settings";
     if (p.startsWith("/roles-permissions")) return "roles-permissions";
+    if (p.startsWith("/audit-log")) return "audit-log";
     return "dashboard";
   };
 
@@ -128,6 +154,7 @@ function AppContent() {
       navigate("/verification");
     }
     if (menu === "tax") navigate("/tax");
+    if (menu === "tagihan-pc") navigate("/tagihan-pc");
     if (menu === "po-album") navigate("/po-album");
     if (menu === "cashflow") navigate("/cashflow");
     if (
@@ -140,11 +167,12 @@ function AppContent() {
     }
     if (menu === "settings") navigate("/settings");
     if (menu === "roles-permissions") navigate("/roles-permissions");
+    if (menu === "audit-log") navigate("/audit-log");
   };
 
   const displayName =
     currentUser?.name ||
-    (userRole === "owner" ? "Aurel (Owner)" : "Staff Operasional");
+    (userRole === "owner" ? "Aurel (Owner)" : "Staff");
   const displayInitial =
     currentUser?.name?.[0]?.toUpperCase() || (userRole === "owner" ? "A" : "S");
 
@@ -227,56 +255,88 @@ function AppContent() {
                   />
                   <Route
                     path="/batches"
-                    element={
+                    element={renderStaffPermitted(
+                      "batch",
                       <BatchDashboardPage
                         onCreateNewBatch={() => navigate("/batches/new")}
                         onEditBatch={(batchId) =>
                           navigate(`/batches/${batchId}/edit`)
                         }
-                      />
-                    }
+                      />,
+                    )}
                   />
                   <Route
                     path="/batches/new"
-                    element={
+                    element={renderOwnerOnly(
                       <BatchInputPage
                         onBackToList={() => navigate("/batches")}
-                      />
-                    }
+                      />,
+                    )}
                   />
                   <Route
                     path="/batches/:batchId/edit"
-                    element={
+                    element={renderStaffPermitted(
+                      "batch",
                       <BatchInputPage
                         onBackToList={() => navigate("/batches")}
-                      />
-                    }
+                      />,
+                    )}
                   />
                   <Route
                     path="/buyer-approvals"
-                    element={<BuyerApprovalPage currentAdminName={displayName} />}
+                    element={renderStaffPermitted(
+                      "approvalBuyer",
+                      <BuyerApprovalPage currentAdminName={displayName} />,
+                    )}
                   />
                   <Route
                     path="/verification"
-                    element={<PaymentVerificationPage />}
+                    element={renderOwnerOnly(<PaymentVerificationPage />)}
                   />
-                  <Route path="/invoices" element={<InvoiceAdminPage />} />
+                  <Route
+                    path="/invoices"
+                    element={renderOwnerOnly(<InvoiceAdminPage />)}
+                  />
                   <Route
                     path="/tracking"
-                    element={
+                    element={renderStaffPermitted(
+                      "tracking",
                       <TrackingPage
                         onNavigateToBatch={() => navigate("/batches")}
-                      />
-                    }
+                      />,
+                    )}
                   />
-                  <Route path="/tax" element={<TagihanTaxPage />} />
-                  <Route path="/po-album" element={<PoAlbumPage />} />
-                  <Route path="/cashflow" element={<CashflowPage />} />
-                  <Route path="/reports" element={<FinancialReportsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route
+                    path="/tax"
+                    element={renderOwnerOnly(<TagihanTaxPage />)}
+                  />
+                  <Route
+                    path="/tagihan-pc"
+                    element={renderOwnerOnly(<WhInvoicesPage />)}
+                  />
+                  <Route
+                    path="/po-album"
+                    element={renderOwnerOnly(<PoAlbumPage />)}
+                  />
+                  <Route
+                    path="/cashflow"
+                    element={renderOwnerOnly(<CashflowPage />)}
+                  />
+                  <Route
+                    path="/reports"
+                    element={renderOwnerOnly(<FinancialReportsPage />)}
+                  />
+                  <Route
+                    path="/settings"
+                    element={renderOwnerOnly(<SettingsPage />)}
+                  />
                   <Route
                     path="/roles-permissions"
-                    element={<RolesPermissionsPage />}
+                    element={renderOwnerOnly(<RolesPermissionsPage />)}
+                  />
+                  <Route
+                    path="/audit-log"
+                    element={renderOwnerOnly(<AuditLogPage />)}
                   />
                   <Route
                     path="/"

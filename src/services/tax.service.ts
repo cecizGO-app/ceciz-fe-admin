@@ -170,6 +170,18 @@ function normalizeTaxInvoice(raw: Record<string, unknown>): BackendTaxInvoiceWit
   const paymentMethod = latestPayment?.paymentMethod
     ? String(latestPayment.paymentMethod)
     : undefined;
+  const proofImageUrl =
+    (latestPayment?.taxPaymentProofUrl
+      ? String(latestPayment.taxPaymentProofUrl)
+      : latestPayment?.proofImageUrl
+        ? String(latestPayment.proofImageUrl)
+        : latestPayment?.proofUrl
+          ? String(latestPayment.proofUrl)
+          : raw.taxPaymentProofUrl
+            ? String(raw.taxPaymentProofUrl)
+            : raw.proofImageUrl
+              ? String(raw.proofImageUrl)
+              : undefined) || undefined;
 
   return {
     id: rawId,
@@ -197,12 +209,8 @@ function normalizeTaxInvoice(raw: Record<string, unknown>): BackendTaxInvoiceWit
     maxCheckoutDate: formatShortDate(rawMaxCo),
     period: String(raw.releaseName ?? raw.period ?? "TAGIHAN TAX"),
     periodMonth: String(raw.releasePeriod ?? raw.periodMonth ?? "-"),
-    hasProof: Boolean(
-      raw.hasPaymentProof ||
-        latestPayment?.proofImageUrl ||
-        latestPayment?.proofUrl ||
-        hasPendingPayment,
-    ),
+    hasProof: Boolean(raw.hasPaymentProof || proofImageUrl || hasPendingPayment),
+    proofImageUrl,
     proofStatus: mapProofStatus(status, paymentMethod),
     paymentMethod,
     bankName: paymentMethod,
@@ -275,6 +283,67 @@ export async function getTaxInvoicesApi(params?: {
 }
 
 /**
+ * GET /api/v1/admin/taxes/invoices/:id
+ * Mengambil detail lengkap tax invoice termasuk taxPayments (paymentId & taxPaymentProofUrl R2)
+ */
+export async function getTaxInvoiceDetailApi(
+  invoiceId: string,
+): Promise<BackendTaxInvoiceWithMeta> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/invoices/${invoiceId}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.message || `Gagal memuat detail tagihan tax (HTTP ${res.status})`);
+  }
+  return normalizeTaxInvoice((json?.data || json || {}) as Record<string, unknown>);
+}
+
+export interface BackendTaxPaymentSummary {
+  id: string;
+  taxInvoiceId: string;
+  proofImageUrl?: string;
+  paymentMethod?: string;
+  status: string;
+}
+
+/**
+ * GET /api/v1/admin/taxes/payments
+ * Untuk menyinkronkan paymentId & proofImageUrl asli ke daftar tax invoices
+ */
+export async function getTaxPaymentsApi(): Promise<BackendTaxPaymentSummary[]> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/payments?limit=100`, {
+    method: "GET",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.message || `Gagal memuat pembayaran tax (HTTP ${res.status})`);
+  }
+  const rawList: Array<Record<string, unknown>> = Array.isArray(json?.data)
+    ? json.data
+    : Array.isArray(json?.data?.items)
+      ? json.data.items
+      : Array.isArray(json)
+        ? json
+        : [];
+  return rawList.map((p) => ({
+    id: String(p.id ?? ""),
+    taxInvoiceId: String(p.taxInvoiceId ?? ""),
+    proofImageUrl: p.taxPaymentProofUrl
+      ? String(p.taxPaymentProofUrl)
+      : p.proofImageUrl
+        ? String(p.proofImageUrl)
+        : undefined,
+    paymentMethod: p.paymentMethod ? String(p.paymentMethod) : undefined,
+    status: String(p.taxVerificationStatus ?? p.status ?? "PENDING").toUpperCase(),
+  }));
+}
+
+/**
  * GET /api/v1/admin/taxes/preview
  * Mengambil daftar item yang belum ditagih tax dari backend untuk Release Wizard
  */
@@ -340,6 +409,7 @@ export async function releaseTaxApi(payload: {
   deadlinePayment?: string;
   maxCheckoutDate?: string;
   notes?: string;
+  itemWeights?: Array<{ itemId: string; weightGrams: number }>;
 }): Promise<unknown> {
   const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/releases`, {
     method: "POST",
@@ -350,6 +420,63 @@ export async function releaseTaxApi(payload: {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(json?.message || `Gagal merilis tagihan tax (HTTP ${res.status})`);
+  }
+  return json?.data || json;
+}
+
+/**
+ * PATCH /api/v1/admin/taxes/invoices/:id/waive-penalty
+ */
+export async function waiveTaxPenaltyApi(
+  invoiceId: string,
+  reason: string,
+): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/invoices/${invoiceId}/waive-penalty`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        (res.status === 404
+          ? "Fitur hapus denda tax belum tersedia di server."
+          : `Gagal waive denda tax (HTTP ${res.status})`),
+    );
+  }
+  return json?.data || json;
+}
+
+/**
+ * PATCH /api/v1/admin/taxes/invoices/:id
+ */
+export async function updateTaxInvoiceApi(
+  invoiceId: string,
+  payload: {
+    deadlinePayment?: string;
+    maxCheckoutDate?: string;
+    notes?: string;
+    totalTax?: number;
+  },
+): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/invoices/${invoiceId}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        (res.status === 404
+          ? "Fitur ubah tagihan tax belum tersedia di server."
+          : `Gagal memperbarui tagihan tax (HTTP ${res.status})`),
+    );
   }
   return json?.data || json;
 }

@@ -23,6 +23,7 @@ export interface BatchItemRef {
   qty: number;
   isPhotocard: boolean;
   itemTax: number;
+  weightGrams?: number;
 }
 
 export interface TaxInvoiceItem {
@@ -46,6 +47,7 @@ export interface TaxInvoiceItem {
   period: string; // "TAGIHAN TAX 2"
   periodMonth: string; // "September 2026"
   hasProof: boolean;
+  proofImageUrl?: string;
   proofStatus:
     | "none"
     | "pending"

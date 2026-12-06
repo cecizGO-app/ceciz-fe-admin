@@ -24,7 +24,7 @@ interface AddStaffModalProps {
   onAddStaff: (data: {
     name: string;
     email: string;
-    role: "Operations Staff" | "Finance Staff";
+    role: "Owner" | "Staff";
   }) => void;
 }
 
@@ -35,9 +35,7 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
 }) => {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"Operations Staff" | "Finance Staff">(
-    "Operations Staff"
-  );
+  const [role, setRole] = useState<"Owner" | "Staff">("Staff");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -59,7 +57,7 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
 
     setFullName("");
     setEmail("");
-    setRole("Operations Staff");
+    setRole("Staff");
     setError(null);
     onClose();
   };
@@ -69,10 +67,10 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
       <DialogContent className="sm:max-w-[460px] p-6 rounded-[24px] border-[#FBCFE8]">
         <DialogHeader className="pb-3 border-b border-[#FBCFE8]/30">
           <DialogTitle className="text-[18px] font-bold text-[#18181B]">
-            Add Staff Account
+            Tambah Akun Staff (Google OAuth)
           </DialogTitle>
           <DialogDescription className="text-xs text-[#71717A]">
-            Invite a team member and choose their starting role.
+            Daftarkan alamat Gmail staff — staff cukup login menggunakan tombol Google OAuth tanpa password manual.
           </DialogDescription>
         </DialogHeader>
 
@@ -101,7 +99,7 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
 
           <div>
             <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-              Email
+              Email Google (Gmail) *
             </Label>
             <Input
               type="email"
@@ -110,7 +108,7 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
                 setEmail(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="name@cecizgo.id"
+              placeholder="nama.staff@gmail.com"
               className="h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
             />
           </div>
@@ -121,16 +119,14 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
             </Label>
             <Select
               value={role}
-              onValueChange={(val) =>
-                setRole(val as "Operations Staff" | "Finance Staff")
-              }
+              onValueChange={(val) => setRole(val as "Owner" | "Staff")}
             >
               <SelectTrigger className="h-10 text-xs rounded-[10px] border-[#FBCFE8]/70">
                 <SelectValue placeholder="Pilih Role" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Operations Staff">Operations Staff</SelectItem>
-                <SelectItem value="Finance Staff">Finance Staff</SelectItem>
+                <SelectItem value="Staff">Staff</SelectItem>
+                <SelectItem value="Owner">Owner</SelectItem>
               </SelectContent>
             </Select>
           </div>

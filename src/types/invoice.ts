@@ -6,6 +6,13 @@ export type AdminInvoiceStatus =
   | "PAID"
   | "OVERDUE";
 
+export interface AdminInvoiceLineItem {
+  itemName: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
 export interface AdminInvoiceItem {
   id: string;
   invoiceCode: string;
@@ -17,7 +24,10 @@ export interface AdminInvoiceItem {
   buyerName: string;
   buyerHandle: string;
   itemCount: number;
+  items: AdminInvoiceLineItem[];
   amount: number;
+  amountPaid: number;
+  remainingAmount: number;
   penaltyAmount: number;
   daysLate: number;
   penaltyWaived: boolean;

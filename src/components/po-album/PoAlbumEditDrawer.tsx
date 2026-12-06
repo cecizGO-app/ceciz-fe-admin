@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X, Check } from "lucide-react";
+import { X, Check, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,37 +11,43 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type {
-  PoAlbumOrder,
-  PaymentMethodType,
-  CoWebStatus,
+import {
+  PO_TRACKING_LABELS,
+  type PoAlbumOrder,
+  type PaymentMethodType,
+  type PoTrackingStatus,
 } from "@/types/po-album";
 
 interface PoAlbumEditDrawerProps {
   order: PoAlbumOrder;
   onClose: () => void;
-  onSave: (order: PoAlbumOrder) => void;
+  onSave: (order: PoAlbumOrder) => Promise<void> | void;
+  onDelete?: (id: string) => Promise<void> | void;
   methods: PaymentMethodType[];
-  coList: CoWebStatus[];
+  trackingStatusList: PoTrackingStatus[];
 }
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 const money = (v: string) => v.replace(/\D/g, "");
 const fmtMoney = (v: string) => (v ? Number(v).toLocaleString("id-ID") : "");
 
-const coTone: Record<CoWebStatus, string> = {
-  "Not Started": "bg-slate-100 text-slate-700 border-slate-200",
-  "CO Open": "bg-cyan-50 text-cyan-700 border-cyan-200",
-  "Order Submitted": "bg-purple-50 text-purple-700 border-purple-200",
-  Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+const trackingTone: Record<PoTrackingStatus, string> = {
+  PO: "bg-slate-100 text-slate-700 border-slate-200",
+  ON_SELLER_HAND: "bg-amber-50 text-amber-700 border-amber-200",
+  ARRIVED_WH_LUAR: "bg-sky-50 text-sky-700 border-sky-200",
+  OTW_INA: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  ARRIVED_WH_INA: "bg-purple-50 text-purple-700 border-purple-200",
+  BISA_DI_CO: "bg-pink-50 text-[#EC4899] border-[#FBCFE8]",
+  DONE: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 
 export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
   order,
   onClose,
   onSave,
+  onDelete,
   methods,
-  coList,
+  trackingStatusList,
 }) => {
   const [d, setD] = useState(order);
   const set = <K extends keyof PoAlbumOrder>(k: K, v: PoAlbumOrder[K]) =>
@@ -100,7 +106,7 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
               <p className="text-sm font-bold text-ink">{d.album}</p>
               <p className="text-xs text-ink-2 mt-0.5">
                 Member: <strong className="text-ink">{d.member}</strong>{" "}
-                &middot; {d.qty} pcs &middot; {d.type}
+                &middot; {d.qty} pcs &middot; PO Album
               </p>
             </div>
             <div className="flex items-end justify-between gap-3 border-t border-border/60 pt-3">
@@ -109,16 +115,16 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
                   Total Harga
                 </p>
                 <p className="text-2xl font-extrabold text-ink tabular-nums mt-0.5">
-                  {rp(d.dp + d.fp)}
+                  {rp(d.harga > 0 ? d.harga * d.qty : d.dp + d.fp)}
                 </p>
               </div>
               <span
                 className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold ${
-                  coTone[d.co] || coTone["Not Started"]
+                  trackingTone[d.trackingStatus] || trackingTone.PO
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                {d.co}
+                {PO_TRACKING_LABELS[d.trackingStatus] || d.trackingStatus}
               </span>
             </div>
           </section>
@@ -235,22 +241,22 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
             )}
           </section>
 
-          {/* Status CO Web */}
+          {/* Status Tracking 7 Tahap (PRD Admin §6.7) */}
           <div>
             <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
-              Status CO Web
+              Status Tracking
             </label>
             <Select
-              value={d.co}
-              onValueChange={(v) => set("co", v as CoWebStatus)}
+              value={d.trackingStatus}
+              onValueChange={(v) => set("trackingStatus", v as PoTrackingStatus)}
             >
               <SelectTrigger className="h-10 rounded-control border-border bg-surface text-xs font-semibold text-ink">
-                <SelectValue placeholder="Status CO" />
+                <SelectValue placeholder="Pilih Status Tracking" />
               </SelectTrigger>
               <SelectContent className="rounded-[16px] border-border shadow-card">
-                {coList.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
+                {trackingStatusList.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {PO_TRACKING_LABELS[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -273,24 +279,39 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-col-reverse gap-2 border-t border-divider px-6 py-4 sm:flex-row sm:justify-end bg-subpanel/40">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            className="h-10 px-4 rounded-control text-ink-2 hover:text-ink"
-          >
-            Batal
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => onSave(d)}
-            className="h-10 px-5 rounded-control text-white"
-          >
-            <Check className="w-4 h-4" />
-            <span>Simpan Perubahan</span>
-          </Button>
+        <div className="flex flex-col-reverse gap-2 border-t border-divider px-6 py-4 sm:flex-row sm:items-center sm:justify-between bg-subpanel/40">
+          {onDelete ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDelete(order.id)}
+              className="h-10 px-3 rounded-control text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 mr-1" />
+              Hapus
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center gap-2 justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              className="h-10 px-4 rounded-control text-ink-2 hover:text-ink"
+            >
+              Batal
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => onSave(d)}
+              className="h-10 px-5 rounded-control text-white cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>Simpan Perubahan</span>
+            </Button>
+          </div>
         </div>
       </aside>
     </div>

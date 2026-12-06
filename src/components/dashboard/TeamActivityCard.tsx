@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, Truck, Package, Receipt } from "lucide-react";
+import { CheckCircle2, XCircle, Truck, Package, Receipt } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { TeamActivityItem } from "@/types/dashboard";
@@ -19,6 +19,12 @@ export const TeamActivityCard: React.FC<TeamActivityCardProps> = ({
         return (
           <div className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 bg-emerald-50 border-emerald-200 text-emerald-600">
             <CheckCircle2 className="w-3.5 h-3.5" />
+          </div>
+        );
+      case "reject":
+        return (
+          <div className="w-7 h-7 rounded-full border flex items-center justify-center shrink-0 bg-rose-50 border-rose-200 text-rose-600">
+            <XCircle className="w-3.5 h-3.5" />
           </div>
         );
       case "truck":

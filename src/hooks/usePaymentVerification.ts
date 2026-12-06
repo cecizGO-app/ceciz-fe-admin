@@ -83,7 +83,7 @@ export function usePaymentVerification() {
         buyersPromise,
       ])
         .then(([res, buyers]) => {
-          if (res.data && res.data.length > 0) {
+          if (Array.isArray(res.data)) {
             const buyerById = new Map<string, BackendUserOption>();
             const buyerByEmail = new Map<string, BackendUserOption>();
             for (const b of buyers) {
@@ -205,7 +205,17 @@ export function usePaymentVerification() {
   }, [serverStats, items, pendingCount]);
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+    const now = new Date();
+    const toLocalYmd = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const todayYmd = toLocalYmd(now);
+    const yesterdayDate = new Date(now);
+    yesterdayDate.setDate(now.getDate() - 1);
+    const yesterdayYmd = toLocalYmd(yesterdayDate);
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+
+    const list = items.filter((item) => {
       if (activeTab !== "ALL" && item.status !== activeTab) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -220,11 +230,29 @@ export function usePaymentVerification() {
       if (methodFilter !== "ALL" && item.paymentMethod !== methodFilter)
         return false;
       if (batchFilter !== "ALL" && item.batchCode !== batchFilter) return false;
-      if (dateFilter === "TODAY" && item.uploadDate !== "2026-09-17")
-        return false;
-      if (dateFilter === "YESTERDAY" && item.uploadDate !== "2026-09-16")
-        return false;
+
+      if (dateFilter !== "ALL") {
+        const itemDate = item.createdAtIso
+          ? new Date(item.createdAtIso)
+          : new Date(item.uploadDate);
+        if (!isNaN(itemDate.getTime())) {
+          const itemYmd = toLocalYmd(itemDate);
+          if (dateFilter === "TODAY" && itemYmd !== todayYmd) return false;
+          if (dateFilter === "YESTERDAY" && itemYmd !== yesterdayYmd) return false;
+          if (dateFilter === "LAST_7_DAYS" && itemDate < sevenDaysAgo) return false;
+        }
+      }
       return true;
+    });
+
+    // Sesuai PRD Admin §6.2: antrean Pending diurutkan FIFO (terlama di atas), riwayat lain terbaru di atas
+    return [...list].sort((a, b) => {
+      const timeA = a.createdAtIso ? new Date(a.createdAtIso).getTime() : 0;
+      const timeB = b.createdAtIso ? new Date(b.createdAtIso).getTime() : 0;
+      if (activeTab === "PENDING") {
+        return timeA - timeB;
+      }
+      return timeB - timeA;
     });
   }, [items, activeTab, searchQuery, methodFilter, batchFilter, dateFilter]);
 
@@ -260,7 +288,7 @@ export function usePaymentVerification() {
    * Setujui 1 pembayaran (Optimistik + Kirim ke PATCH /api/v1/admin/payments/:id/verify)
    */
   const handleApproveSingle = async (item: PaymentItem) => {
-    // Update state secara optimistik
+    const snapshot = items;
     setItems((prev) =>
       prev.map((i) =>
         i.id === item.id
@@ -268,28 +296,32 @@ export function usePaymentVerification() {
               ...i,
               status: "APPROVED",
               verifiedAt: "Hari ini",
-              verifiedBy: "Aurel (Admin)",
+              verifiedBy: "Admin",
             }
           : i,
       ),
     );
     setSelectedIds((prev) => prev.filter((id) => id !== item.id));
-    showToast(`Pembayaran ${item.buyerName} disetujui!`, "success");
 
-    // Kirim request ke API backend
     try {
       await verifyPaymentApi(item.id, { status: "APPROVED" });
-      // Refresh ringkasan statistik
+      showToast(`Pembayaran ${item.buyerName} disetujui!`, "success");
       getPaymentStatsApi()
         .then((s) => setServerStats(mapBackendStatsToFrontend(s)))
         .catch(() => {});
     } catch (err: unknown) {
-      console.warn("Backend verify failed (optimistic state maintained):", err);
+      setItems(snapshot);
+      showToast(
+        err instanceof Error
+          ? `Gagal menyetujui pembayaran: ${err.message}`
+          : "Gagal menyetujui pembayaran di backend.",
+        "error",
+      );
     }
   };
 
   /**
-   * Setujui massal semua yang dipilih (Optimistik + Kirim ke POST /api/v1/admin/payments/bulk-verify)
+   * Setujui massal semua yang dipilih (Optimistik dengan rollback + POST /api/v1/admin/payments/bulk-verify)
    */
   const handleBulkApprove = async () => {
     const pendingSelected = items.filter(
@@ -297,8 +329,8 @@ export function usePaymentVerification() {
     );
     if (pendingSelected.length === 0) return;
     const ids = pendingSelected.map((i) => i.id);
+    const snapshot = items;
 
-    // Update state secara optimistik
     setItems((prev) =>
       prev.map((i) =>
         ids.includes(i.id)
@@ -306,38 +338,43 @@ export function usePaymentVerification() {
               ...i,
               status: "APPROVED",
               verifiedAt: "Hari ini",
-              verifiedBy: "Aurel (Admin)",
+              verifiedBy: "Admin",
             }
           : i,
       ),
     );
     setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
-    showToast(
-      `${pendingSelected.length} pembayaran disetujui sekaligus!`,
-      "success",
-    );
 
-    // Kirim request ke API backend
     try {
       await bulkVerifyPaymentsApi({ paymentIds: ids, status: "APPROVED" });
+      showToast(
+        `${pendingSelected.length} pembayaran disetujui sekaligus!`,
+        "success",
+      );
       getPaymentStatsApi()
         .then((s) => setServerStats(mapBackendStatsToFrontend(s)))
         .catch(() => {});
     } catch (err: unknown) {
-      console.warn("Backend bulk verify failed:", err);
+      setItems(snapshot);
+      showToast(
+        err instanceof Error
+          ? `Gagal verifikasi massal: ${err.message}`
+          : "Gagal verifikasi massal di backend.",
+        "error",
+      );
     }
   };
 
   /**
-   * Tolak pembayaran dengan alasan (Optimistik + Kirim ke API)
+   * Tolak pembayaran dengan alasan (Optimistik dengan rollback + Kirim ke API)
    */
   const handleConfirmReject = async (
     reason: string,
     singleItem: PaymentItem | null,
     bulkItems: PaymentItem[],
   ) => {
+    const snapshot = items;
     if (singleItem) {
-      // Tolak satuan
       setItems((prev) =>
         prev.map((i) =>
           i.id === singleItem.id
@@ -346,21 +383,26 @@ export function usePaymentVerification() {
         ),
       );
       setSelectedIds((prev) => prev.filter((id) => id !== singleItem.id));
-      showToast(`Pembayaran ${singleItem.buyerName} ditolak.`, "error");
 
       try {
         await verifyPaymentApi(singleItem.id, {
           status: "REJECTED",
           rejectReason: reason,
         });
+        showToast(`Pembayaran ${singleItem.buyerName} ditolak.`, "error");
         getPaymentStatsApi()
           .then((s) => setServerStats(mapBackendStatsToFrontend(s)))
           .catch(() => {});
       } catch (err: unknown) {
-        console.warn("Backend reject failed:", err);
+        setItems(snapshot);
+        showToast(
+          err instanceof Error
+            ? `Gagal menolak pembayaran: ${err.message}`
+            : "Gagal menolak pembayaran di backend.",
+          "error",
+        );
       }
     } else if (bulkItems.length > 0) {
-      // Tolak massal
       const rejectIds = bulkItems.map((i) => i.id);
       setItems((prev) =>
         prev.map((i) =>
@@ -370,7 +412,6 @@ export function usePaymentVerification() {
         ),
       );
       setSelectedIds((prev) => prev.filter((id) => !rejectIds.includes(id)));
-      showToast(`${bulkItems.length} pembayaran ditolak serentak.`, "error");
 
       try {
         await bulkVerifyPaymentsApi({
@@ -378,11 +419,18 @@ export function usePaymentVerification() {
           status: "REJECTED",
           rejectReason: reason,
         });
+        showToast(`${bulkItems.length} pembayaran ditolak serentak.`, "error");
         getPaymentStatsApi()
           .then((s) => setServerStats(mapBackendStatsToFrontend(s)))
           .catch(() => {});
       } catch (err: unknown) {
-        console.warn("Backend bulk reject failed:", err);
+        setItems(snapshot);
+        showToast(
+          err instanceof Error
+            ? `Gagal menolak massal: ${err.message}`
+            : "Gagal menolak massal di backend.",
+          "error",
+        );
       }
     }
   };

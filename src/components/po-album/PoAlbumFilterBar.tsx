@@ -8,18 +8,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CoWebStatus } from "@/types/po-album";
+import {
+  PO_TRACKING_LABELS,
+  type PoTrackingStatus,
+} from "@/types/po-album";
 
 interface PoAlbumFilterBarProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   payStatusFilter: string;
   onPayStatusFilterChange: (value: string) => void;
-  coStatusFilter: string;
-  onCoStatusFilterChange: (value: string) => void;
+  trackingFilter: string;
+  onTrackingFilterChange: (value: string) => void;
   countryFilter: string;
   onCountryFilterChange: (value: string) => void;
-  coStatusList: CoWebStatus[];
+  trackingStatusList: PoTrackingStatus[];
 }
 
 export const PoAlbumFilterBar: React.FC<PoAlbumFilterBarProps> = ({
@@ -27,11 +30,11 @@ export const PoAlbumFilterBar: React.FC<PoAlbumFilterBarProps> = ({
   onSearchChange,
   payStatusFilter,
   onPayStatusFilterChange,
-  coStatusFilter,
-  onCoStatusFilterChange,
+  trackingFilter,
+  onTrackingFilterChange,
   countryFilter,
   onCountryFilterChange,
-  coStatusList,
+  trackingStatusList,
 }) => {
   return (
     <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3">
@@ -75,19 +78,19 @@ export const PoAlbumFilterBar: React.FC<PoAlbumFilterBarProps> = ({
             </SelectContent>
           </Select>
 
-          {/* Status CO Web Filter */}
+          {/* Status Tracking 7 Tahap Filter (PRD §6.7) */}
           <Select
-            value={coStatusFilter}
-            onValueChange={onCoStatusFilterChange}
+            value={trackingFilter}
+            onValueChange={onTrackingFilterChange}
           >
-            <SelectTrigger className="w-full sm:w-[170px] h-10 rounded-[10px] border-border bg-surface text-xs text-ink">
-              <SelectValue placeholder="Semua Status CO" />
+            <SelectTrigger className="w-full sm:w-[180px] h-10 rounded-[10px] border-border bg-surface text-xs text-ink">
+              <SelectValue placeholder="Semua Status Tracking" />
             </SelectTrigger>
             <SelectContent className="rounded-[16px] border-border shadow-card">
-              <SelectItem value="ALL">Semua Status CO</SelectItem>
-              {coStatusList.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
+              <SelectItem value="ALL">Semua Status Tracking</SelectItem>
+              {trackingStatusList.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {PO_TRACKING_LABELS[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -107,6 +110,7 @@ export const PoAlbumFilterBar: React.FC<PoAlbumFilterBarProps> = ({
               <SelectItem value="JP">Jepang (JP)</SelectItem>
               <SelectItem value="TH">Thailand (TH)</SelectItem>
               <SelectItem value="CH">China (CH)</SelectItem>
+              <SelectItem value="INA">Indonesia (INA)</SelectItem>
             </SelectContent>
           </Select>
       </div>

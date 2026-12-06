@@ -14,6 +14,8 @@ import {
   ShieldAlert,
   UserCheck,
   FileText,
+  Layers,
+  History,
 } from "lucide-react";
 import { rolesService } from "@/services/roles.service";
 
@@ -84,8 +86,13 @@ const MENU_SECTIONS: MenuSection[] = [
         icon: Receipt,
       },
       {
+        id: "tagihan-pc",
+        label: "Tagihan PC (WH)",
+        icon: Layers,
+      },
+      {
         id: "po-album",
-        label: "PO Album / CO Web",
+        label: "PO Album",
         icon: Package,
       },
       {
@@ -97,7 +104,7 @@ const MENU_SECTIONS: MenuSection[] = [
   },
   {
     title: "REPORTS",
-    roles: ["owner"], // Khusus Owner — PRD RBAC §1.9 (Staff dilarang keras akses data laba & gaji)
+    roles: ["owner"], // Khusus Owner — PRD RBAC §3 & §6.10 (Staff dilarang keras akses data laba & gaji)
     items: [
       {
         id: "reports",
@@ -120,6 +127,11 @@ const MENU_SECTIONS: MenuSection[] = [
         label: "Roles & Permissions",
         icon: ShieldCheck,
       },
+      {
+        id: "audit-log",
+        label: "Audit Log",
+        icon: History,
+      },
     ],
   },
 ];
@@ -130,18 +142,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole = "owner",
   badges,
 }) => {
-  // Filter bagian menu yang boleh diakses berdasarkan role & matriks Roles & Permissions
+  // Filter menu ketat sesuai PRD Admin §3 & §6.10:
+  // Owner-only mutlak: verifikasi, invoices, tax, tagihan-pc, po-album, cashflow, reports, settings, roles-permissions, audit-log
   const staffPerms =
-    userRole === "staff" ? rolesService.getPermissions("Operations Staff") : [];
+    userRole === "staff" ? rolesService.getPermissions() : [];
   const staffModuleMap: Record<string, string> = {
     batch: "batch",
-    "buyer-approvals": "approval",
-    verifikasi: "verification",
+    "buyer-approvals": "approvalBuyer",
     tracking: "tracking",
-    tax: "tax",
-    "po-album": "po_co",
-    cashflow: "cashflow",
   };
+  const ownerOnlyMenus = new Set([
+    "verifikasi",
+    "invoices",
+    "tax",
+    "tagihan-pc",
+    "po-album",
+    "cashflow",
+    "reports",
+    "settings",
+    "roles-permissions",
+    "audit-log",
+  ]);
 
   const visibleSections = MENU_SECTIONS.filter((section) =>
     section.roles.includes(userRole),
@@ -150,12 +171,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return {
         ...section,
         items: section.items.filter((item) => {
-          // Owner-only mutlak: Cashflow & Invoice Admin
-          if (item.id === "cashflow" || item.id === "invoices") return false;
+          if (ownerOnlyMenus.has(item.id)) return false;
           const permKey = staffModuleMap[item.id];
-          if (!permKey) return true;
+          if (!permKey) return false;
           const row = staffPerms.find((p) => p.moduleId === permKey);
-          return row ? row.view && !row.isOwnerOnly : true;
+          return row ? row.view && !row.isOwnerOnly : false;
         }),
       };
     }

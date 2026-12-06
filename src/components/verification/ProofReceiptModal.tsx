@@ -1,5 +1,5 @@
-import React from "react";
-import { Check } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Check, ExternalLink, ImageOff } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +30,12 @@ export const ProofReceiptModal: React.FC<ProofReceiptModalProps> = ({
   onApprove,
   onReject,
 }) => {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item?.id, item?.proofImageUrl, open]);
+
   if (!item) return null;
 
   const isPending = item.status === "PENDING";
@@ -62,7 +68,7 @@ export const ProofReceiptModal: React.FC<ProofReceiptModalProps> = ({
 
         {/* Gray Container Box (Matching Reference Screenshot) */}
         <div className="mt-4 rounded-[16px] bg-[#F4F5F7] p-4 flex flex-col items-center justify-center min-h-[140px] text-center border border-zinc-200/40">
-          {item.proofImageUrl ? (
+          {item.proofImageUrl && !imgError ? (
             <div className="w-full flex flex-col items-center gap-1.5">
               <img
                 src={item.proofImageUrl}
@@ -70,14 +76,36 @@ export const ProofReceiptModal: React.FC<ProofReceiptModalProps> = ({
                 className="max-h-[220px] w-auto object-contain rounded-[10px] shadow-2xs border border-zinc-200 cursor-pointer hover:opacity-95 transition-opacity"
                 title="Klik untuk membuka ukuran penuh di tab baru"
                 onClick={() => window.open(item.proofImageUrl, "_blank")}
+                onError={() => setImgError(true)}
               />
               <span className="text-[11px] text-[#A1A1AA]">
                 Klik struk untuk melihat ukuran penuh
               </span>
             </div>
+          ) : item.proofImageUrl && imgError ? (
+            <div className="py-4 px-2 space-y-2 text-center">
+              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-500">
+                <ImageOff className="w-5 h-5" />
+              </div>
+              <p className="text-xs font-semibold text-[#18181B]">
+                Gambar bukti transfer tidak dapat dimuat
+              </p>
+              <p className="text-[11px] text-[#71717A] max-w-xs mx-auto leading-relaxed">
+                Pastikan Public URL Cloudflare R2 (<code>R2_PUBLIC_URL</code>) pada bucket backend sudah aktif.
+              </p>
+              <a
+                href={item.proofImageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EC4899] hover:underline"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Coba buka URL bukti di tab baru</span>
+              </a>
+            </div>
           ) : (
             <p className="text-sm text-[#71717A] py-6">
-              Bukti pembayaran contoh belum dilampirkan.
+              Bukti pembayaran belum dilampirkan.
             </p>
           )}
         </div>

@@ -34,7 +34,7 @@ export interface TeamActivityItem {
   id: string;
   title: string;
   subtitle: string;
-  iconType: "check" | "truck" | "package" | "receipt";
+  iconType: "check" | "reject" | "truck" | "package" | "receipt";
 }
 
 export interface PaymentReviewStats {

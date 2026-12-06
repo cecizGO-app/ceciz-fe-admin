@@ -12,11 +12,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getAdminUsersApi, type BackendUserOption } from "@/services/batch.service";
-import type { PoAlbumOrder, PoAlbumDraft, OrderType } from "@/types/po-album";
+import type { PoAlbumOrder, PoAlbumDraft } from "@/types/po-album";
 
 interface PoAlbumInputPanelProps {
   onClose: () => void;
-  onSave: (rows: Omit<PoAlbumOrder, "id">[]) => void;
+  onSave: (rows: Omit<PoAlbumOrder, "id">[]) => Promise<void> | void;
 }
 
 let draftKeyCounter = 1;
@@ -24,6 +24,7 @@ const blankDraft = (): PoAlbumDraft => ({
   key: draftKeyCounter++,
   member: "",
   price: "",
+  buyerId: "",
   buyer: "",
   dp: "",
   dpDone: false,
@@ -39,12 +40,10 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
   onClose,
   onSave,
 }) => {
-  const [batch, setBatch] = useState("KR-ALB-07");
-  const [album, setAlbum] = useState("CATBBI Album Ver.");
-  const [type, setType] = useState<OrderType>("PO Album");
+  const [batch, setBatch] = useState("");
+  const [album, setAlbum] = useState("");
   const [registeredBuyers, setRegisteredBuyers] = useState<BackendUserOption[]>([]);
   const [rows, setRows] = useState<PoAlbumDraft[]>([
-    blankDraft(),
     blankDraft(),
     blankDraft(),
   ]);
@@ -67,22 +66,29 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
 
   const handleSave = () => {
     onSave(
-      valid.map((r) => ({
-        batch: batch.trim().toUpperCase(),
-        buyer: r.buyer.trim(),
-        album: album.trim(),
-        member: r.member.trim() || "All Member",
-        qty: 1,
-        dp: Number(r.dp),
-        dpDone: r.dpDone,
-        dpMethod: "BCA",
-        fp: Number(r.fp || 0),
-        fpDone: r.fpDone,
-        fpMethod: "BCA",
-        co: "Not Started",
-        note: r.note.trim(),
-        type,
-      }))
+      valid.map((r) => {
+        const dpVal = Number(r.dp) || 0;
+        const fpVal = Number(r.fp || 0) || 0;
+        const priceVal = Number(r.price || 0) || dpVal + fpVal;
+        return {
+          batch: batch.trim().toUpperCase(),
+          buyerId: r.buyerId || undefined,
+          buyer: r.buyer.trim(),
+          buyerName: r.buyer.trim(),
+          album: album.trim(),
+          member: r.member.trim() || "All Member",
+          qty: 1,
+          harga: priceVal,
+          dp: dpVal,
+          dpDone: r.dpDone,
+          dpMethod: "BCA",
+          fp: fpVal,
+          fpDone: r.fpDone,
+          fpMethod: "BCA",
+          trackingStatus: "PO",
+          note: r.note.trim(),
+        };
+      }),
     );
   };
 
@@ -109,11 +115,10 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
       <div className="flex items-start justify-between gap-3 border-b border-divider px-6 py-4 bg-subpanel/50">
         <div>
           <h2 className="text-[17px] font-bold text-[#18181B] tracking-tight">
-            Input PO Album / CO Web
+            Input PO Album Baru
           </h2>
           <p className="mt-0.5 text-xs text-ink-2">
-            Data ini akan tampil di dashboard buyer masing-masing setelah
-            disimpan.
+            Catat pesanan PO Album dengan skema DP &amp; FP. Status awal otomatis diset ke <strong>PO</strong>.
           </p>
         </div>
         <Button
@@ -127,46 +132,29 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
         </Button>
       </div>
 
-      {/* Top Batch Metadata */}
-      <div className="grid grid-cols-1 gap-3 px-6 pt-5 sm:grid-cols-3">
+      {/* Top Batch Metadata (Tanpa split PO Album vs CO Web sesuai konfirmasi Owner) */}
+      <div className="grid grid-cols-1 gap-3 px-6 pt-5 sm:grid-cols-2">
         <div>
           <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
-            Nomor Batch
+            Nomor Batch *
           </label>
           <Input
             value={batch}
             onChange={(e) => setBatch(e.target.value)}
-            placeholder="KR-ALB-07"
+            placeholder="Contoh: KR-ALB-07"
             className="font-mono h-10 rounded-control border-border bg-surface text-xs font-semibold text-ink"
           />
         </div>
         <div>
           <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
-            Item / Judul Album
+            Item / Judul Album *
           </label>
           <Input
             value={album}
             onChange={(e) => setAlbum(e.target.value)}
-            placeholder="CATBBI Album Ver."
+            placeholder="Contoh: RIIZE Odyssey Photobook Ver."
             className="h-10 rounded-control border-border bg-surface text-xs font-semibold text-ink"
           />
-        </div>
-        <div>
-          <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
-            Tipe Pemesanan
-          </label>
-          <Select
-            value={type}
-            onValueChange={(val) => setType(val as OrderType)}
-          >
-            <SelectTrigger className="h-10 rounded-control border-border bg-surface text-xs font-semibold text-ink">
-              <SelectValue placeholder="Pilih Tipe" />
-            </SelectTrigger>
-            <SelectContent className="rounded-[16px] border-border shadow-card">
-              <SelectItem value="PO Album">PO Album</SelectItem>
-              <SelectItem value="CO Web">CO Web</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
       </div>
 
@@ -227,21 +215,24 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
                 <td className="py-2.5 pr-2">
                   {registeredBuyers.length > 0 ? (
                     <Select
-                      value={r.buyer}
-                      onValueChange={(val) => setRow(r.key, { buyer: val })}
+                      value={r.buyerId || r.buyer}
+                      onValueChange={(val) => {
+                        const found = registeredBuyers.find((u) => u.id === val);
+                        setRow(r.key, {
+                          buyerId: found?.id || val,
+                          buyer: found ? getBuyerStoredName(found) : val,
+                        });
+                      }}
                     >
                       <SelectTrigger className="h-9 rounded-[8px] border-[#FCE7F3] hover:border-[#FBCFE8] bg-white text-xs text-[#18181B]">
                         <SelectValue placeholder="Pilih Buyer" />
                       </SelectTrigger>
                       <SelectContent className="rounded-[12px] border-[#FBCFE8]">
-                        {registeredBuyers.map((u) => {
-                          const valueName = getBuyerStoredName(u);
-                          return (
-                            <SelectItem key={u.id} value={valueName} className="text-xs">
-                              {formatBuyerOptionLabel(u)}
-                            </SelectItem>
-                          );
-                        })}
+                        {registeredBuyers.map((u) => (
+                          <SelectItem key={u.id} value={u.id} className="text-xs">
+                            {formatBuyerOptionLabel(u)}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   ) : (
@@ -351,21 +342,24 @@ export const PoAlbumInputPanel: React.FC<PoAlbumInputPanelProps> = ({
               {registeredBuyers.length > 0 ? (
                 <div className="col-span-2">
                   <Select
-                    value={r.buyer}
-                    onValueChange={(val) => setRow(r.key, { buyer: val })}
+                    value={r.buyerId || r.buyer}
+                    onValueChange={(val) => {
+                      const found = registeredBuyers.find((u) => u.id === val);
+                      setRow(r.key, {
+                        buyerId: found?.id || val,
+                        buyer: found ? getBuyerStoredName(found) : val,
+                      });
+                    }}
                   >
                     <SelectTrigger className="h-9 rounded-[8px] border-[#FCE7F3] hover:border-[#FBCFE8] bg-white text-xs text-[#18181B]">
                       <SelectValue placeholder="Pilih Buyer" />
                     </SelectTrigger>
                     <SelectContent className="rounded-[12px] border-[#FBCFE8]">
-                      {registeredBuyers.map((u) => {
-                        const valueName = getBuyerStoredName(u);
-                        return (
-                          <SelectItem key={u.id} value={valueName} className="text-xs">
-                            {formatBuyerOptionLabel(u)}
-                          </SelectItem>
-                        );
-                      })}
+                      {registeredBuyers.map((u) => (
+                        <SelectItem key={u.id} value={u.id} className="text-xs">
+                          {formatBuyerOptionLabel(u)}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

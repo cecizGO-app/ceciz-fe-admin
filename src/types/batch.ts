@@ -16,8 +16,15 @@ export interface BatchItem {
   labaAmount: number | null; // null = "Belum dihitung", number = nominal laba
   hargaTotal?: number;
   hargaTfSeller?: number;
+  pemasukanTax?: number;
+  tagihanPc?: number;
+  tagihanFreebies?: number;
+  hargaCoShopee?: number;
   feeNyelem?: number;
   feeRekap?: number;
+  trackingStatus?: string;
+  doneLaba?: boolean;
+  doneLabaAt?: string | null;
   isHidden: boolean;
 }
 

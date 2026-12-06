@@ -88,18 +88,22 @@ export function calculateBatchPreview(
   ).length;
 
   if (isIndonesia) {
-    // INA: Tanpa kurs valas, tanpa shipping WH luar negeri, tanpa fee proxy luar
+    // INA (PRD §7.4 & detailing-logic.pdf hal. 3, 8, 10):
+    // Tanpa kurs valas, tanpa shipping WH luar negeri.
+    // Fee Nyelem INA mengikuti tabel tiered 13 tingkat yang sama dengan Fee Rekap (nominal per batch, editable).
     konversiIDR = totalHargaAsliValas;
     shippingLuarNegeriIDR = 0;
-    feeWHProxyTotal = 0;
+    const feePackingSeller = Number(feeProxy) || 0;
+    feeWHProxyTotal = feePackingSeller;
     const effectiveFeeGO = Number(feeGO) || totalQty * 2000;
     feeKeseluruhan = effectiveFeeGO + feeRekap;
-    feeNyelemTotal = Number(feeNyelem) || 0;
+    feeNyelemTotal = Number(feeNyelem) > 0 ? Number(feeNyelem) : feeRekap;
 
-    // Total Pendapatan = SUM Harga Rupiah + SUM Fee GO
+    // Total Pendapatan (Harga dari Cust) = SUM Harga Rupiah + SUM Fee GO
     totalPendapatanINA = totalHargaAsliValas + effectiveFeeGO;
-    // Subtotal TF Seller = SUM Harga Rupiah + Harga CO Shopee dari seller
-    subtotalTfSeller = totalHargaAsliValas + Number(hargaCOShopeeSeller || 0);
+    // Subtotal TF Seller = SUM Harga Rupiah + Harga CO Shopee dari seller + Fee Packing dari seller
+    subtotalTfSeller =
+      totalHargaAsliValas + Number(hargaCOShopeeSeller || 0) + feePackingSeller;
     totalTagihanBuyer = totalPendapatanINA;
     // Selisih = Total Pendapatan - Subtotal TF Seller
     selisihHarga = totalPendapatanINA - subtotalTfSeller;

@@ -19,7 +19,9 @@ function normalizeInvoice(raw: Record<string, unknown>): AdminInvoiceItem {
     String(raw.batchCode ?? "") ||
     `${countryCode}-${String(batchNumber).padStart(3, "0")}`;
 
-  const statusRaw = String(raw.status ?? "UNPAID").toUpperCase();
+  const statusRaw = String(
+    raw.effectiveStatus ?? raw.invoiceStatus ?? raw.status ?? "UNPAID",
+  ).toUpperCase();
   const status = ([
     "UNPAID",
     "AWAITING_VERIFICATION",
@@ -33,6 +35,33 @@ function normalizeInvoice(raw: Record<string, unknown>): AdminInvoiceItem {
   const penaltyAmount = Number(raw.computedPenalty ?? raw.penaltyAmount ?? 0);
   const penaltyWaived = Boolean(raw.penaltyWaived);
   const effectivePenalty = penaltyWaived ? 0 : penaltyAmount;
+  const amountPaid = Number(raw.amountPaid ?? raw.totalPaid ?? 0);
+  const totalDue = Number(raw.totalDue ?? amount + effectivePenalty);
+  const remainingAmount = Number(
+    raw.remainingAmount ?? Math.max(0, totalDue - amountPaid),
+  );
+
+  const rawItems = Array.isArray(raw.itemDetail)
+    ? (raw.itemDetail as Array<Record<string, unknown>>)
+    : Array.isArray(raw.items)
+      ? (raw.items as Array<Record<string, unknown>>)
+      : [];
+
+  const items = rawItems.map((it) => {
+    const qty = Number(it.qty ?? it.pcs ?? 1);
+    const unitPrice = Number(
+      it.harga_per_buyer ?? it.hargaPerBuyer ?? it.unitPrice ?? it.price ?? 0,
+    );
+    const subtotal = Number(it.subtotal ?? unitPrice * qty);
+    return {
+      itemName: String(
+        it.item_name ?? it.itemName ?? it.description ?? it.title ?? "Item",
+      ),
+      qty,
+      unitPrice,
+      subtotal,
+    };
+  });
 
   return {
     id: String(raw.id ?? ""),
@@ -46,13 +75,16 @@ function normalizeInvoice(raw: Record<string, unknown>): AdminInvoiceItem {
     buyerHandle: buyer.idLine
       ? `@${String(buyer.idLine).replace(/^@/, "")}`
       : String(buyer.email ?? raw.buyerEmail ?? "-"),
-    itemCount: Number(raw.itemCount ?? raw.totalPcs ?? 1),
+    itemCount: Number(raw.itemCount ?? raw.totalPcs ?? (items.length || 1)),
+    items,
     amount,
+    amountPaid,
+    remainingAmount,
     penaltyAmount,
-    daysLate: Number(raw.daysLate ?? 0),
+    daysLate: Number(raw.overdueDays ?? raw.daysLate ?? 0),
     penaltyWaived,
     penaltyWaiveReason: raw.penaltyWaiveReason ? String(raw.penaltyWaiveReason) : null,
-    totalDue: Number(raw.totalDue ?? amount + effectivePenalty),
+    totalDue,
     deadlinePayment: String(raw.deadlinePayment ?? raw.dueDate ?? new Date().toISOString()),
     status,
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
@@ -120,6 +152,24 @@ export async function getAdminInvoicesApi(params?: {
   }
   const list = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
   return list.map(normalizeInvoice);
+}
+
+/**
+ * GET /api/v1/admin/invoices/:id
+ */
+export async function getAdminInvoiceDetailApi(
+  invoiceId: string,
+): Promise<AdminInvoiceItem> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/invoices/${invoiceId}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(json?.message || `Gagal memuat detail invoice (HTTP ${res.status})`);
+  }
+  return normalizeInvoice((json?.data || json || {}) as Record<string, unknown>);
 }
 
 /**
