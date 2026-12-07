@@ -4,8 +4,6 @@ import {
   Pencil,
   Calculator,
   Copy,
-  EyeOff,
-  Eye,
   Check,
   RefreshCw,
   Trash2,
@@ -33,7 +31,7 @@ interface BatchRowActionsProps {
   onOperSlot?: (batch: BatchItem) => void;
   onToggleDoneLaba?: (batch: BatchItem) => void;
   onCopy: (batch: BatchItem) => void;
-  onToggleHide: (batchId: string) => void;
+  onToggleHide?: (batchId: string) => void;
   onUpdateStatus: (batchId: string, status: BatchStatus) => void;
   onDelete?: (batchId: string) => void;
 }
@@ -46,7 +44,6 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
   onOperSlot,
   onToggleDoneLaba,
   onCopy,
-  onToggleHide,
   onUpdateStatus,
   onDelete,
 }) => {
@@ -155,29 +152,6 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-
-        {isOwner && (
-          <>
-            <DropdownMenuSeparator />
-
-            <DropdownMenuItem
-              onClick={() => onToggleHide(batch.id)}
-              className="gap-2.5 cursor-pointer text-[#71717A] hover:text-[#EC4899]"
-            >
-              {batch.isHidden ? (
-                <>
-                  <Eye className="w-4 h-4" />
-                  <span>Tampilkan Batch</span>
-                </>
-              ) : (
-                <>
-                  <EyeOff className="w-4 h-4" />
-                  <span>Sembunyikan Batch</span>
-                </>
-              )}
-            </DropdownMenuItem>
-          </>
-        )}
 
         {isOwner && onDelete && (
           <>

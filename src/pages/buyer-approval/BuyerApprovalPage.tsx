@@ -9,6 +9,8 @@ import {
   Check,
   X,
   Filter,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { TablePagination } from "@/components/verification/TablePagination";
@@ -45,6 +47,7 @@ import {
   verifyBuyerAccountApi,
   bulkVerifyBuyerAccountsApi,
 } from "@/services/buyer-approval.service";
+import { useNotificationStore } from "@/stores/useNotificationStore";
 import {
   REJECT_REASON_PRESETS,
   type BuyerAccountRequest,
@@ -84,6 +87,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
   });
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Filters
   const [activeTab, setActiveTab] = useState<BuyerApprovalStatus | "ALL">("PENDING");
@@ -114,6 +118,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
+    setFetchError(null);
     try {
       const res = await getBuyerRequestsApi({
         status: activeTab,
@@ -123,6 +128,16 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
       setItems(res.items);
       setStats(res.stats);
       setSelectedIds([]);
+      useNotificationStore
+        .getState()
+        .setBadge("buyer-approvals", res.stats.pendingCount);
+    } catch (err) {
+      setFetchError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat daftar pengajuan akun buyer dari server.",
+      );
+      setItems([]);
     } finally {
       setIsLoading(false);
     }
@@ -279,13 +294,13 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
         </div>
       </div>
 
-      {/* Feedback Banner */}
+      {/* Floating Toast Feedback */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-[12px] border text-xs flex items-center gap-2.5 animate-in fade-in duration-200 ${
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-[14px] text-xs font-semibold shadow-lg flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-200 border bg-white ${
             feedback.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-700"
+              ? "text-emerald-900 border-emerald-200"
+              : "text-rose-900 border-rose-200"
           }`}
         >
           {feedback.type === "success" ? (
@@ -293,7 +308,26 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
           ) : (
             <XCircle className="w-4 h-4 shrink-0 text-rose-600" />
           )}
-          <span className="font-medium">{feedback.message}</span>
+          <span>{feedback.message}</span>
+        </div>
+      )}
+
+      {/* Error Alert Banner */}
+      {fetchError && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{fetchError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadData}
+            className="h-8 text-xs font-semibold text-rose-700 border-rose-300 hover:bg-rose-100 self-start sm:self-auto cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
         </div>
       )}
 
@@ -304,7 +338,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
             <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
             <span>Menunggu Persetujuan</span>
           </div>
-          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight mt-1">
+          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight tabular-nums mt-1">
             {stats.pendingCount}
           </div>
           <p className="text-xs text-[#71717A]">Antrean verifikasi LINE</p>
@@ -315,7 +349,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <span>Akun Disetujui</span>
           </div>
-          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight mt-1">
+          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight tabular-nums mt-1">
             {stats.approvedCount}
           </div>
           <p className="text-xs text-[#71717A]">Aktif di daftar buyer batch</p>
@@ -326,7 +360,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
             <span className="w-2 h-2 rounded-full bg-[#DC2626] shrink-0" />
             <span>Pengajuan Ditolak</span>
           </div>
-          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight mt-1">
+          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight tabular-nums mt-1">
             {stats.rejectedCount}
           </div>
           <p className="text-xs text-[#71717A]">Menunggu perbaikan buyer</p>
@@ -337,7 +371,7 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
             <span className="w-2 h-2 rounded-full bg-[#EC4899] shrink-0" />
             <span>Total Member Aktif</span>
           </div>
-          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight mt-1">
+          <div className="text-[24px] sm:text-[28px] font-bold text-[#18181B] tracking-tight tabular-nums mt-1">
             {stats.totalActiveMembers ?? stats.go1Count + stats.go2Count}
           </div>
           <p className="text-xs text-[#71717A]">
@@ -365,7 +399,11 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setCurrentPage(1);
+                    setSelectedIds([]);
+                  }}
                   className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     active
                       ? "bg-[#EC4899] text-white shadow-2xs"
@@ -393,7 +431,11 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
               <Search className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                  setSelectedIds([]);
+                }}
                 placeholder="Cari DN LINE, ID LINE, email..."
                 className="h-10 pl-9 rounded-[10px] border-[#FBCFE8] text-xs bg-white"
               />
@@ -403,7 +445,11 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
               <Filter className="w-3.5 h-3.5 text-[#71717A] hidden sm:block" />
               <Select
                 value={lineGroupFilter}
-                onValueChange={(val) => setLineGroupFilter(val as LineGroup | "ALL")}
+                onValueChange={(val) => {
+                  setLineGroupFilter(val as LineGroup | "ALL");
+                  setCurrentPage(1);
+                  setSelectedIds([]);
+                }}
               >
                 <SelectTrigger className="h-10 w-full sm:w-36 rounded-[10px] border-[#FBCFE8] text-xs font-medium bg-white">
                   <SelectValue placeholder="Semua Grup" />
@@ -455,8 +501,13 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
 
         {/* Empty / Loading State */}
         {isLoading ? (
-          <div className="py-12 text-center text-xs text-[#71717A]">
-            Memuat daftar pengajuan akun buyer...
+          <div className="py-14 flex flex-col items-center justify-center gap-3 text-center">
+            <div className="w-10 h-10 rounded-full bg-[#FFF5FA] border border-[#FBCFE8] flex items-center justify-center">
+              <Loader2 className="w-5 h-5 text-[#EC4899] animate-spin" />
+            </div>
+            <p className="text-xs text-[#71717A] font-medium">
+              Memuat daftar pengajuan akun buyer...
+            </p>
           </div>
         ) : items.length === 0 ? (
           <div className="py-12 text-center space-y-2 border border-dashed border-[#FBCFE8] rounded-[14px] bg-[#FFF5FA]/30">
@@ -564,37 +615,39 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
             </div>
 
             {/* Desktop / Tablet Table (md+) */}
-            <div className="hidden md:block overflow-x-auto">
-              <div className="rounded-[14px] border border-[#FCE7F3] overflow-hidden">
+            <div className="hidden md:block rounded-[14px] border border-[#FCE7F3] overflow-hidden bg-white">
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-[#FFF5FA] border-b border-[#FCE7F3] hover:bg-[#FFF5FA]">
-                      <TableHead className="w-10 text-center">
-                        {pendingItems.length > 0 && (
+                    <TableRow className="bg-[#FFF5FA]/60 border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/60">
+                      {pendingItems.length > 0 && (
+                        <TableHead className="w-12 pl-5 pr-3 py-3.5 text-center">
                           <Checkbox
                             checked={allPendingSelected}
                             onCheckedChange={(c) => toggleSelectAll(Boolean(c))}
                             aria-label="Pilih semua pengajuan pending"
                           />
-                        )}
+                        </TableHead>
+                      )}
+                      <TableHead
+                        className={`${pendingItems.length > 0 ? "px-4" : "pl-5 pr-4"} py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase`}
+                      >
+                        IDENTITAS BUYER (DN LINE &amp; EMAIL)
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                        Identitas Buyer (DN LINE &amp; Email)
-                      </TableHead>
-                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
+                      <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                         ID LINE
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                        Grup LINE
+                      <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                        GRUP LINE
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                        Waktu Pengajuan
+                      <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                        WAKTU PENGAJUAN
                       </TableHead>
-                      <TableHead className="text-[11px] font-bold text-[#71717A] uppercase">
-                        Status
+                      <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                        STATUS
                       </TableHead>
-                      <TableHead className="text-center text-[11px] font-bold text-[#71717A] uppercase">
-                        Aksi
+                      <TableHead className="pl-4 pr-5 py-3.5 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                        AKSI
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -605,33 +658,40 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
                       return (
                         <TableRow
                           key={item.id}
-                          className="border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/40 transition-colors"
+                          className="border-b border-[#FCE7F3]/70 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
                         >
-                          <TableCell className="text-center">
-                            {isPending && (
-                              <Checkbox
-                                checked={checked}
-                                onCheckedChange={(c) => toggleSelectOne(item.id, Boolean(c))}
-                              />
-                            )}
-                          </TableCell>
-                          <TableCell className="py-3.5">
+                          {pendingItems.length > 0 && (
+                            <TableCell className="pl-5 pr-3 py-3.5 text-center">
+                              {isPending && (
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={(c) =>
+                                    toggleSelectOne(item.id, Boolean(c))
+                                  }
+                                />
+                              )}
+                            </TableCell>
+                          )}
+                          <TableCell
+                            className={`${pendingItems.length > 0 ? "px-4" : "pl-5 pr-4"} py-3.5`}
+                          >
                             <div className="font-bold text-xs text-[#18181B] leading-tight">
                               {item.dnLine}
                             </div>
                             <div className="text-[11px] text-[#71717A] mt-0.5">
                               {item.email}
                             </div>
-                            {item.rejectReason && item.approvalStatus === "REJECTED" && (
-                              <div className="text-[11px] text-rose-600 mt-1">
-                                Alasan: {item.rejectReason}
-                              </div>
-                            )}
+                            {item.rejectReason &&
+                              item.approvalStatus === "REJECTED" && (
+                                <div className="text-[11px] text-rose-600 mt-1">
+                                  Alasan: {item.rejectReason}
+                                </div>
+                              )}
                           </TableCell>
-                          <TableCell className="py-3.5 text-xs font-medium text-[#18181B]">
+                          <TableCell className="px-4 py-3.5 text-xs font-medium text-[#18181B]">
                             @{item.idLine}
                           </TableCell>
-                          <TableCell className="py-3.5">
+                          <TableCell className="px-4 py-3.5">
                             <span
                               className={`text-xs font-semibold ${
                                 item.lineGroup === "GO_1"
@@ -641,16 +701,18 @@ export const BuyerApprovalPage: React.FC<BuyerApprovalPageProps> = ({
                                     : "text-[#A1A1AA]"
                               }`}
                             >
-                              {item.lineGroup ? item.lineGroup.replace("_", " ") : "Belum pilih"}
+                              {item.lineGroup
+                                ? item.lineGroup.replace("_", " ")
+                                : "Belum pilih"}
                             </span>
                           </TableCell>
-                          <TableCell className="py-3.5 text-xs text-[#71717A] whitespace-nowrap">
+                          <TableCell className="px-4 py-3.5 text-xs text-[#71717A] whitespace-nowrap tabular-nums">
                             {formatDateTime(item.requestedAt)}
                           </TableCell>
-                          <TableCell className="py-3.5">
+                          <TableCell className="px-4 py-3.5">
                             <StatusBadge status={item.approvalStatus} />
                           </TableCell>
-                          <TableCell className="py-3.5 text-center">
+                          <TableCell className="pl-4 pr-5 py-3.5 text-center">
                             {isPending ? (
                               <div className="flex items-center justify-center gap-1.5">
                                 <button

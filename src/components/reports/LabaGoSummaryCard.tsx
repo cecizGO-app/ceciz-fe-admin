@@ -96,6 +96,11 @@ export const LabaGoSummaryCard: React.FC<LabaGoSummaryCardProps> = ({
     },
   ];
 
+  const totalSplitPercent =
+    (Number(formData.adminASplit) || 0) +
+    (Number(formData.adminBSplit) || 0) +
+    (Number(formData.savingsPercent) || 0);
+
   return (
     <Card className="rounded-[20px] border border-[#FBCFE8]/60 shadow-xs bg-white flex flex-col justify-between">
       <div>
@@ -112,7 +117,11 @@ export const LabaGoSummaryCard: React.FC<LabaGoSummaryCardProps> = ({
           <Button
             type="button"
             onClick={onSave}
-            disabled={isSaving || formData.selectedBatchIds.length === 0}
+            disabled={
+              isSaving ||
+              formData.selectedBatchIds.length === 0 ||
+              totalSplitPercent > 100
+            }
             size="sm"
             className="h-9 px-4 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white font-semibold text-xs shadow-xs cursor-pointer disabled:opacity-50"
           >
@@ -142,7 +151,7 @@ export const LabaGoSummaryCard: React.FC<LabaGoSummaryCardProps> = ({
                 {row.label}
               </span>
 
-              <div className="flex items-center gap-4 text-right">
+              <div className="flex items-center gap-4 text-right tabular-nums">
                 <span
                   className={`${
                     row.isNetProfit
@@ -150,8 +159,8 @@ export const LabaGoSummaryCard: React.FC<LabaGoSummaryCardProps> = ({
                         ? "text-emerald-600 font-bold text-sm"
                         : "text-rose-600 font-bold text-sm"
                       : row.isHighlight
-                      ? "text-[#18181B] font-bold"
-                      : "text-[#18181B]"
+                        ? "text-[#18181B] font-bold"
+                        : "text-[#18181B]"
                   }`}
                 >
                   {formatRupiah(row.value)}

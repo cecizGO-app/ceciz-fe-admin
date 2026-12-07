@@ -21,6 +21,10 @@ export interface BatchOptionForProfit {
   totalPc: number;
   date: string;
   status: string;
+  feeNyelem?: number;
+  feeRekap?: number;
+  doneLaba?: boolean;
+  trackingStatus?: string;
 }
 
 export interface ProfitPeriodFormData {
@@ -96,6 +100,7 @@ export interface AdminFeePeriodRecord {
   startDate: string;
   endDate: string;
   batchCount: number;
+  batchIds?: string[];
   batches?: AdminFeeBatchRow[];
   feeNyelem: number;
   feeRekap: number;

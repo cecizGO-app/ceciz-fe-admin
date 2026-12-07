@@ -1,5 +1,12 @@
-import React, { useState, useEffect } from "react";
-import { CheckCircle2, XCircle, Plus, RefreshCw } from "lucide-react";
+import React, { useState } from "react";
+import {
+  CheckCircle2,
+  XCircle,
+  Plus,
+  RefreshCw,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -16,7 +23,6 @@ import {
   getPaymentByIdApi,
   mapBackendPaymentToFrontend,
 } from "@/services/payment.service";
-import { useNotificationStore } from "@/stores/useNotificationStore";
 
 export const PaymentVerificationPage: React.FC = () => {
   const {
@@ -42,7 +48,9 @@ export const PaymentVerificationPage: React.FC = () => {
     paginatedItems,
     filteredItems,
     toastMessage,
+    isLoading,
     isSyncing,
+    fetchError,
     refetch,
     handleTabChange,
     handleToggleSelectRow,
@@ -53,11 +61,6 @@ export const PaymentVerificationPage: React.FC = () => {
     handleConfirmReject,
     handleAddManualPayment,
   } = usePaymentVerification();
-
-  // Bersihkan notifikasi saat halaman verifikasi dibuka/dicek
-  useEffect(() => {
-    useNotificationStore.getState().clearBadge("verifikasi");
-  }, []);
 
   // Modals state
   const [selectedProofItem, setSelectedProofItem] =
@@ -173,6 +176,25 @@ export const PaymentVerificationPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Error Banner */}
+      {fetchError && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{fetchError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={refetch}
+            className="h-8 text-xs font-semibold text-rose-700 border-rose-300 hover:bg-rose-100 self-start sm:self-auto cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      )}
+
       {/* Summary Cards */}
       <VerificationStatsCards stats={stats} />
 
@@ -189,44 +211,60 @@ export const PaymentVerificationPage: React.FC = () => {
           onSearchChange={(q) => {
             setSearchQuery(q);
             setCurrentPage(1);
+            handleClearSelection();
           }}
           methodFilter={methodFilter}
           onMethodFilterChange={(m) => {
             setMethodFilter(m);
             setCurrentPage(1);
+            handleClearSelection();
           }}
           batchFilter={batchFilter}
           onBatchFilterChange={(b) => {
             setBatchFilter(b);
             setCurrentPage(1);
+            handleClearSelection();
           }}
           dateFilter={dateFilter}
           onDateFilterChange={(d) => {
             setDateFilter(d);
             setCurrentPage(1);
+            handleClearSelection();
           }}
           availableBatches={availableBatches}
-          selectedCount={selectedIds.length}
+          selectedCount={activeTab === "PENDING" ? selectedIds.length : 0}
           onBulkApprove={handleBulkApprove}
           onBulkReject={handleOpenBulkReject}
           onClearSelection={handleClearSelection}
         />
 
         {/* Verification Table */}
-        <VerificationTable
-          items={paginatedItems}
-          selectedIds={selectedIds}
-          onToggleSelectRow={handleToggleSelectRow}
-          onToggleSelectAll={handleToggleSelectAll}
-          onViewProof={handleViewProof}
-          onApproveSingle={handleApproveSingle}
-          onRejectSingle={handleOpenSingleReject}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={(p) => setCurrentPage(p)}
-          totalFilteredCount={filteredItems.length}
-          pageSize={PAGE_SIZE}
-        />
+        {isLoading && items.length === 0 ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
+            <div className="w-10 h-10 rounded-full bg-[#FFF5FA] border border-[#FBCFE8] flex items-center justify-center">
+              <Loader2 className="w-5 h-5 text-[#EC4899] animate-spin" />
+            </div>
+            <p className="text-xs text-[#71717A] font-medium">
+              Memuat data verifikasi pembayaran...
+            </p>
+          </div>
+        ) : (
+          <VerificationTable
+            items={paginatedItems}
+            selectedIds={selectedIds}
+            showSelection={activeTab === "PENDING"}
+            onToggleSelectRow={handleToggleSelectRow}
+            onToggleSelectAll={handleToggleSelectAll}
+            onViewProof={handleViewProof}
+            onApproveSingle={handleApproveSingle}
+            onRejectSingle={handleOpenSingleReject}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={(p) => setCurrentPage(p)}
+            totalFilteredCount={filteredItems.length}
+            pageSize={PAGE_SIZE}
+          />
+        )}
       </Card>
 
       {/* Modal: Detail Pembayaran (Matching User Reference) */}

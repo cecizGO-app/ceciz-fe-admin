@@ -354,9 +354,9 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
             )}
           </div>
 
-          {/* Row 3: Warehouse & Fee Warehouse */}
+          {/* Row 3: Warehouse & Fee Warehouse (Fee WH disembunyikan untuk INA) */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-            <div className="sm:col-span-6 space-y-1.5">
+            <div className={isINA ? "sm:col-span-12 space-y-1.5" : "sm:col-span-6 space-y-1.5"}>
               <div className="flex items-center justify-between h-[22px]">
                 <Label htmlFor="warehouse" className="text-xs font-semibold text-zinc-800">
                   {isINA ? "Warehouse / Ekspedisi Lokal" : "Warehouse Tujuan"}
@@ -397,28 +397,30 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
               </Select>
             </div>
 
-            <div className="sm:col-span-6 space-y-1.5">
-              <div className="flex items-center justify-between h-[22px]">
-                <Label htmlFor="fee-warehouse" className="text-xs font-semibold text-zinc-800">
-                  Fee Warehouse (per batch)
-                </Label>
+            {!isINA && (
+              <div className="sm:col-span-6 space-y-1.5">
+                <div className="flex items-center justify-between h-[22px]">
+                  <Label htmlFor="fee-warehouse" className="text-xs font-semibold text-zinc-800">
+                    Fee Warehouse (per batch)
+                  </Label>
+                </div>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-xs text-[#71717A] font-medium pointer-events-none">
+                    Rp
+                  </span>
+                  <Input
+                    id="fee-warehouse"
+                    type="number"
+                    value={feeWarehouse || ""}
+                    onChange={(e) =>
+                      onChangeFeeWarehouse(Number(e.target.value) || 0)
+                    }
+                    className="h-10 pl-9 text-xs font-medium tabular-nums"
+                    placeholder="0"
+                  />
+                </div>
               </div>
-              <div className="relative flex items-center">
-                <span className="absolute left-3 text-xs text-[#71717A] font-medium pointer-events-none">
-                  Rp
-                </span>
-                <Input
-                  id="fee-warehouse"
-                  type="number"
-                  value={feeWarehouse || ""}
-                  onChange={(e) =>
-                    onChangeFeeWarehouse(Number(e.target.value) || 0)
-                  }
-                  className="h-10 pl-9 text-xs font-medium"
-                  placeholder="0"
-                />
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Row 4: Jasa Proxy CO / Seller & Fee Proxy */}
@@ -490,17 +492,9 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
                       </SelectItem>
                     ))
                   ) : (
-                    <>
-                      <SelectItem value="Admin 1 (Aurel)">
-                        Admin 1 (Aurel)
-                      </SelectItem>
-                      <SelectItem value="Admin 2 (Nadia)">
-                        Admin 2 (Nadia)
-                      </SelectItem>
-                      <SelectItem value="Owner (Cecilia)">
-                        Owner (Cecilia)
-                      </SelectItem>
-                    </>
+                    <div className="px-3 py-2 text-xs text-zinc-500">
+                      Belum ada daftar admin/staff dari server.
+                    </div>
                   )}
                 </SelectContent>
               </Select>
@@ -509,10 +503,10 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
             <div className="sm:col-span-4 space-y-1.5">
               <div className="flex items-center justify-between h-[22px]">
                 <Label htmlFor="fee-nyelem" className="text-xs font-semibold text-zinc-800">
-                  Fee Nyelem ({isJP ? "Total Batch" : "Per Pc"})
+                  Fee Nyelem ({isJP || isINA ? "Total Batch" : "Per Pc"})
                 </Label>
                 <span className="text-[10px] text-zinc-400">
-                  {isJP ? "Flat batch" : "Default 2k"}
+                  {isJP ? "Flat batch" : isINA ? "Tiered batch" : "Default Settings"}
                 </span>
               </div>
               <div className="relative flex items-center">
@@ -526,8 +520,8 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
                   onChange={(e) =>
                     onChangeFeeNyelem(Number(e.target.value) || 0)
                   }
-                  className="h-10 pl-9 text-xs font-medium"
-                  placeholder={isJP ? "Contoh: 10000" : "2000"}
+                  className="h-10 pl-9 text-xs font-medium tabular-nums"
+                  placeholder={isJP || isINA ? "Contoh: 10000" : "2000"}
                 />
               </div>
             </div>
@@ -566,7 +560,9 @@ export const BatchInfoForm: React.FC<BatchInfoFormProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500">
-                Fee WH ({formatIDR(feeWarehouse)}) + Fee Proxy ({formatIDR(feeProxy)}) + Fee GO ({formatIDR(feeGO)}) + Fee Rekap ({formatIDR(feeRekap)})
+                {isINA
+                  ? `Fee Packing (${formatIDR(feeProxy)}) + Fee GO (${formatIDR(feeGO)}) + Fee Rekap (${formatIDR(feeRekap)})`
+                  : `Fee WH (${formatIDR(feeWarehouse)}) + Fee Proxy (${formatIDR(feeProxy)}) + Fee GO (${formatIDR(feeGO)}) + Fee Rekap (${formatIDR(feeRekap)})`}
               </p>
             </div>
             <div className="flex items-baseline gap-1.5 self-end sm:self-auto shrink-0">

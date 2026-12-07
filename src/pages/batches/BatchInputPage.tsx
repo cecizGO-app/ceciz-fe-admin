@@ -103,8 +103,8 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
       goToStep(1);
       return;
     }
-    if (trimmedTitle.length > 50) {
-      setErrorMessage("Judul batch maksimal 50 karakter!");
+    if (trimmedTitle.length > 100) {
+      setErrorMessage("Judul batch maksimal 100 karakter!");
       goToStep(1);
       return;
     }
@@ -120,40 +120,45 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
       goToStep(1);
       return;
     }
+    if (form.computedRows.length === 0) {
+      setErrorMessage("Minimal harus ada 1 baris pesanan buyer!");
+      goToStep(2);
+      return;
+    }
+    const missingBuyerIdx = form.computedRows.findIndex(
+      (r) => !r.buyerId || !r.buyerId.trim(),
+    );
+    if (missingBuyerIdx !== -1) {
+      setErrorMessage(
+        `Baris pesanan #${missingBuyerIdx + 1} belum memilih akun buyer. Semua baris wajib memilih buyer terverifikasi.`,
+      );
+      goToStep(2);
+      return;
+    }
 
     try {
       setIsSubmitting(true);
 
+      const isINA = form.selectedCountry === "INA";
       const payload: BackendCreateBatchInput = {
         countryCode: form.selectedCountry,
         batchNumber: Number(form.batchNumber),
         batchDate: form.batchDate,
         title: trimmedTitle,
         description: form.catatan
-          ? form.catatan.trim().slice(0, 250)
+          ? form.catatan.trim().slice(0, 500)
           : undefined,
-        shippingFee:
-          form.selectedCountry === "INA"
-            ? 0
-            : Number(form.shippingWHForeign) || 0,
-        hargaCOShopeeSeller:
-          form.selectedCountry === "INA"
-            ? Number(form.hargaCOShopeeSeller) || 0
-            : undefined,
+        // Untuk INA, backend menyimpan Harga CO Shopee dari Seller di field shippingFee
+        shippingFee: isINA
+          ? Number(form.hargaCOShopeeSeller) || 0
+          : Number(form.shippingWHForeign) || 0,
         whName: form.warehouseTujuan ? form.warehouseTujuan.trim() : undefined,
-        feeGo: Number(form.feeGO) || 0,
+        feeGo: Number(form.summary.feeGO) || 0,
         feeRekap: Number(form.summary.feeRekap) || 0,
         feeNyelem: Number(form.feeNyelem) || 0,
-        rateHarian:
-          form.selectedCountry === "INA"
-            ? undefined
-            : Number(form.kursRate) || undefined,
-        rateSeller:
-          form.selectedCountry === "INA"
-            ? undefined
-            : Number(form.rateSeller) || undefined,
-        feeWh:
-          form.selectedCountry === "INA" ? 0 : Number(form.feeWarehouse) || 0,
+        rateHarian: isINA ? undefined : Number(form.kursRate) || undefined,
+        rateSeller: isINA ? undefined : Number(form.rateSeller) || undefined,
+        feeWh: isINA ? 0 : Number(form.feeWarehouse) || 0,
         feeProxy: Number(form.feeProxy) || 0,
         adminNyelemId: form.admins.some((a) => a.id === form.adminNyelem)
           ? form.adminNyelem
@@ -165,17 +170,23 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
         items: form.computedRows.map((r) => {
           const matchedBuyer = form.buyers.find((b) => b.id === r.buyerId);
           const jpSellPrice = Number(r.hargaJualPerBuyer);
+          const rowFeeNyelem =
+            form.selectedCountry === "JP" || isINA
+              ? 0
+              : r.feeNyelem !== undefined && r.feeNyelem !== null
+                ? Number(r.feeNyelem) || 0
+                : Number(form.feeNyelem) || 0;
           return {
             buyerId: r.buyerId,
             buyerName: matchedBuyer?.name || undefined,
-            description: r.itemName || "Item",
+            description: r.itemName.trim() || "Item",
             hargaAsli: Number(r.hargaAsli) || 0,
             pcs: 1, // Pcs konstan 1
-            feeNyelem:
-              form.selectedCountry === "JP" || form.selectedCountry === "INA"
-                ? 0
-                : form.feeNyelem,
-            hargaPerBuyer: r.hargaBersih || undefined,
+            feeNyelem: rowFeeNyelem,
+            hargaPerBuyer:
+              form.selectedCountry === "JP"
+                ? undefined
+                : r.hargaBersih || undefined,
             hargaJualPerBuyer:
               form.selectedCountry === "JP"
                 ? jpSellPrice > 0
@@ -190,6 +201,11 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
         isEditMode && batchId
           ? await patchBatchApi(batchId, payload)
           : await createBatchApi(payload);
+
+      if (!isEditMode) {
+        form.clearDraftFromLocal();
+        setDraftAvailable(false);
+      }
 
       setSuccessMessage(
         isEditMode

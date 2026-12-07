@@ -4,3 +4,4 @@ export * from "./useTaxInvoices";
 export * from "./useTracking";
 export * from "./usePaymentVerification";
 export * from "./useDashboard";
+export * from "./useSidebarBadges";

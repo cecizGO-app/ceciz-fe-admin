@@ -10,91 +10,15 @@ const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
 
-const STORAGE_KEY = "ceciz_admin_buyer_approvals_v1";
-
-const INITIAL_SIMULATION_REQUESTS: BuyerAccountRequest[] = [
-  {
-    id: "req_buyer_01",
-    name: "Naya Azzahra",
-    email: "naya.azzahra@gmail.com",
-    dnLine: "Naya Azzahra",
-    idLine: "naya_kpop",
-    lineGroup: "GO_1",
-    approvalStatus: "PENDING",
-    requestedAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-  },
-  {
-    id: "req_buyer_02",
-    name: "Aulia Rahma",
-    email: "aulia.rahma99@gmail.com",
-    dnLine: "Aulia (Ciul Test)",
-    idLine: "aulia_ciul",
-    lineGroup: "GO_2",
-    approvalStatus: "PENDING",
-    requestedAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-  },
-  {
-    id: "req_buyer_03",
-    name: "Salsabila Putri",
-    email: "salsa.putri@gmail.com",
-    dnLine: "Salsa Carat",
-    idLine: "salsa_svt17",
-    lineGroup: "GO_1",
-    approvalStatus: "APPROVED",
-    requestedAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
-    approvedBy: "Aurel (Owner)",
-    approvedAt: new Date(Date.now() - 1000 * 60 * 60 * 46).toISOString(),
-  },
-  {
-    id: "req_buyer_04",
-    name: "Bintang Pratama",
-    email: "bintang.p@gmail.com",
-    dnLine: "Bintang NCTzen",
-    idLine: "bintang_czn",
-    lineGroup: "GO_2",
-    approvalStatus: "APPROVED",
-    requestedAt: new Date(Date.now() - 1000 * 60 * 60 * 30).toISOString(),
-    approvedBy: "Aurel (Owner)",
-    approvedAt: new Date(Date.now() - 1000 * 60 * 60 * 28).toISOString(),
-  },
-  {
-    id: "req_buyer_05",
-    name: "Akun Tidak Dikenal",
-    email: "random.guest@gmail.com",
-    dnLine: "Guest123",
-    idLine: "guest_unknown",
-    lineGroup: "GO_1",
-    approvalStatus: "REJECTED",
-    requestedAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
-    rejectReason: "DN LINE / ID LINE tidak ditemukan di grup LINE Ceciz",
-  },
-];
-
-function loadLocalRequests(): BuyerAccountRequest[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Ignore storage error
-  }
-  saveLocalRequests(INITIAL_SIMULATION_REQUESTS);
-  return [...INITIAL_SIMULATION_REQUESTS];
-}
-
-function saveLocalRequests(items: BuyerAccountRequest[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // Ignore storage error
-  }
-}
-
-function normalizeBackendRequest(raw: Record<string, unknown>): BuyerAccountRequest {
+function normalizeBackendRequest(
+  raw: Record<string, unknown>,
+): BuyerAccountRequest {
   const statusRaw = String(
-    raw.approvalStatus ?? raw.approval_status ?? raw.verificationStatus ?? raw.status ?? "PENDING",
+    raw.approvalStatus ??
+      raw.approval_status ??
+      raw.verificationStatus ??
+      raw.status ??
+      "PENDING",
   ).toUpperCase();
   const rawGroupVal = raw.lineGroup ?? raw.line_group ?? raw.group;
   const groupRaw = rawGroupVal
@@ -114,8 +38,13 @@ function normalizeBackendRequest(raw: Record<string, unknown>): BuyerAccountRequ
     id: String(raw.id ?? ""),
     name: String(raw.name ?? raw.dnLine ?? raw.dn_line ?? "-"),
     email: String(raw.email ?? "-"),
-    dnLine: String(raw.dnLine ?? raw.dn_line ?? raw.displayName ?? raw.name ?? "-"),
-    idLine: String(raw.idLine ?? raw.id_line ?? raw.lineId ?? "-").replace(/^@/, ""),
+    dnLine: String(
+      raw.dnLine ?? raw.dn_line ?? raw.displayName ?? raw.name ?? "-",
+    ),
+    idLine: String(raw.idLine ?? raw.id_line ?? raw.lineId ?? "-").replace(
+      /^@/,
+      "",
+    ),
     lineGroup: resolvedLineGroup,
     approvalStatus: (["PENDING", "APPROVED", "REJECTED"].includes(statusRaw)
       ? statusRaw
@@ -147,7 +76,11 @@ function normalizeBackendRequest(raw: Record<string, unknown>): BuyerAccountRequ
 
 function readNumericStat(val: unknown): number | undefined {
   if (typeof val === "number" && !Number.isNaN(val)) return val;
-  if (typeof val === "string" && val.trim() !== "" && !Number.isNaN(Number(val))) {
+  if (
+    typeof val === "string" &&
+    val.trim() !== "" &&
+    !Number.isNaN(Number(val))
+  ) {
     return Number(val);
   }
   if (typeof val === "object" && val !== null) {
@@ -162,7 +95,8 @@ function normalizeBackendStats(
   fallback: BuyerApprovalStats,
 ): BuyerApprovalStats {
   const tabCounts = (sd.tabCounts as Record<string, unknown> | undefined) ?? {};
-  const groupCounts = (sd.groupCounts as Record<string, unknown> | undefined) ?? {};
+  const groupCounts =
+    (sd.groupCounts as Record<string, unknown> | undefined) ?? {};
   const memberAktif =
     typeof sd.totalMemberAktif === "object" && sd.totalMemberAktif !== null
       ? (sd.totalMemberAktif as Record<string, unknown>)
@@ -227,132 +161,181 @@ function normalizeBackendStats(
   };
 }
 
-export function computeBuyerApprovalStats(items: BuyerAccountRequest[]): BuyerApprovalStats {
+export function computeBuyerApprovalStats(
+  items: BuyerAccountRequest[],
+): BuyerApprovalStats {
   return {
     pendingCount: items.filter((i) => i.approvalStatus === "PENDING").length,
     approvedCount: items.filter((i) => i.approvalStatus === "APPROVED").length,
     rejectedCount: items.filter((i) => i.approvalStatus === "REJECTED").length,
-    go1Count: items.filter((i) => i.lineGroup === "GO_1" && i.approvalStatus === "APPROVED").length,
-    go2Count: items.filter((i) => i.lineGroup === "GO_2" && i.approvalStatus === "APPROVED").length,
+    go1Count: items.filter(
+      (i) => i.lineGroup === "GO_1" && i.approvalStatus === "APPROVED",
+    ).length,
+    go2Count: items.filter(
+      (i) => i.lineGroup === "GO_2" && i.approvalStatus === "APPROVED",
+    ).length,
   };
-}
-
-function applyLocalFilter(
-  items: BuyerAccountRequest[],
-  filter?: BuyerApprovalFilter,
-): BuyerAccountRequest[] {
-  return items
-    .filter((item) => {
-      if (filter?.status && filter.status !== "ALL" && item.approvalStatus !== filter.status) {
-        return false;
-      }
-      if (filter?.lineGroup && filter.lineGroup !== "ALL" && item.lineGroup !== filter.lineGroup) {
-        return false;
-      }
-      if (filter?.search?.trim()) {
-        const q = filter.search.toLowerCase().trim();
-        const hay = `${item.dnLine} ${item.idLine} ${item.email} ${item.name}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      // Sesuai PRD Admin §6.12: tab PENDING diurutkan FIFO (terlama di atas), tab lain terbaru di atas
-      const timeA = new Date(a.requestedAt).getTime();
-      const timeB = new Date(b.requestedAt).getTime();
-      return filter?.status === "PENDING" ? timeA - timeB : timeB - timeA;
-    });
 }
 
 export interface BuyerRequestsResponse {
   items: BuyerAccountRequest[];
   stats: BuyerApprovalStats;
-  source: "api" | "local";
+  source: "api";
+}
+
+function extractRawList(json: unknown): Array<Record<string, unknown>> {
+  const obj = json as Record<string, unknown> | null;
+  if (!obj) return [];
+  if (Array.isArray(obj.data)) return obj.data as Array<Record<string, unknown>>;
+  if (
+    obj.data &&
+    typeof obj.data === "object" &&
+    Array.isArray((obj.data as Record<string, unknown>).items)
+  ) {
+    return (obj.data as Record<string, unknown>).items as Array<
+      Record<string, unknown>
+    >;
+  }
+  if (Array.isArray(obj.items)) return obj.items as Array<Record<string, unknown>>;
+  if (Array.isArray(json)) return json as Array<Record<string, unknown>>;
+  return [];
 }
 
 /**
- * GET /api/v1/admin/buyer-approvals & GET /api/v1/admin/buyer-approvals/stats (PRD v1.5 §6.12)
+ * GET /api/v1/admin/buyer-approvals/stats
+ */
+export async function getBuyerApprovalStatsApi(): Promise<BuyerApprovalStats> {
+  const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/stats`, {
+    method: "GET",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memuat statistik persetujuan akun buyer (HTTP ${res.status})`,
+    );
+  }
+  const sd = (json?.data || json || {}) as Record<string, unknown>;
+  return normalizeBackendStats(sd, {
+    pendingCount: 0,
+    approvedCount: 0,
+    rejectedCount: 0,
+    go1Count: 0,
+    go2Count: 0,
+    totalActiveMembers: 0,
+  });
+}
+
+async function fetchBuyerRequestsPage(
+  filter: BuyerApprovalFilter | undefined,
+  page: number,
+  limit: number,
+): Promise<{
+  list: Array<Record<string, unknown>>;
+  totalPages: number;
+}> {
+  const url = new URL(`${BASE_URL}/api/v1/admin/buyer-approvals`);
+  if (filter?.status && filter.status !== "ALL") {
+    url.searchParams.set("status", filter.status);
+  }
+  if (filter?.lineGroup && filter.lineGroup !== "ALL") {
+    url.searchParams.set("lineGroup", filter.lineGroup);
+  }
+  if (filter?.search?.trim()) {
+    url.searchParams.set("search", filter.search.trim());
+  }
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("limit", String(limit));
+
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        (res.status === 401
+          ? "Sesi login berakhir (401). Silakan login ulang."
+          : res.status === 403
+            ? "Akses ditolak: Anda tidak memiliki izin melihat persetujuan akun buyer (403)."
+            : `Gagal memuat daftar pengajuan akun buyer (HTTP ${res.status})`),
+    );
+  }
+
+  const totalPages = Number(json?.meta?.totalPages ?? 1);
+  return {
+    list: extractRawList(json),
+    totalPages: Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1,
+  };
+}
+
+/**
+ * GET /api/v1/admin/buyer-approvals & GET /api/v1/admin/buyer-approvals/stats
+ * Mengambil seluruh halaman secara otomatis agar data > 100 buyer tidak terpotong
  */
 export async function getBuyerRequestsApi(
   filter?: BuyerApprovalFilter,
 ): Promise<BuyerRequestsResponse> {
-  try {
-    const url = new URL(`${BASE_URL}/api/v1/admin/buyer-approvals`);
-    if (filter?.status && filter.status !== "ALL") url.searchParams.set("status", filter.status);
-    if (filter?.lineGroup && filter.lineGroup !== "ALL") url.searchParams.set("lineGroup", filter.lineGroup);
-    if (filter?.search?.trim()) url.searchParams.set("search", filter.search.trim());
-    url.searchParams.set("limit", "100");
+  const PAGE_LIMIT = 100;
 
-    const [listRes, statsRes] = await Promise.all([
-      fetch(url.toString(), {
-        method: "GET",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-      }),
-      fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/stats`, {
-        method: "GET",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-      }).catch(() => null),
-    ]);
+  const [firstPage, statsRes] = await Promise.all([
+    fetchBuyerRequestsPage(filter, 1, PAGE_LIMIT),
+    getBuyerApprovalStatsApi().catch(() => null),
+  ]);
 
-    if (!listRes.ok) throw new Error(`HTTP ${listRes.status}`);
-    const json = await listRes.json();
-    const rawList: Array<Record<string, unknown>> = Array.isArray(json?.data)
-      ? json.data
-      : Array.isArray(json?.data?.items)
-        ? json.data.items
-        : Array.isArray(json?.items)
-          ? json.items
-          : Array.isArray(json)
-            ? json
-            : [];
-    const items = rawList
-      .map(normalizeBackendRequest)
-      .sort((a, b) => {
-        const timeA = new Date(a.requestedAt).getTime();
-        const timeB = new Date(b.requestedAt).getTime();
-        return filter?.status === "PENDING" ? timeA - timeB : timeB - timeA;
-      });
-
-    let stats = computeBuyerApprovalStats(items);
-    if (statsRes && statsRes.ok) {
-      const sJson = await statsRes.json().catch(() => null);
-      const sd = (sJson?.data || sJson) as Record<string, unknown> | null;
-      if (sd && typeof sd === "object") {
-        stats = normalizeBackendStats(sd, stats);
-      }
+  const rawList: Array<Record<string, unknown>> = [...firstPage.list];
+  const maxPages = Math.min(firstPage.totalPages, 20);
+  if (maxPages > 1) {
+    const restPages = await Promise.all(
+      Array.from({ length: maxPages - 1 }, (_, idx) =>
+        fetchBuyerRequestsPage(filter, idx + 2, PAGE_LIMIT),
+      ),
+    );
+    for (const p of restPages) {
+      rawList.push(...p.list);
     }
-
-    return { items, stats, source: "api" };
-  } catch {
-    const allLocal = loadLocalRequests();
-    return {
-      items: applyLocalFilter(allLocal, filter),
-      stats: computeBuyerApprovalStats(allLocal),
-      source: "local",
-    };
   }
+
+  const items = rawList
+    .map(normalizeBackendRequest)
+    .sort((a, b) => {
+      const timeA = new Date(a.requestedAt).getTime();
+      const timeB = new Date(b.requestedAt).getTime();
+      return filter?.status === "PENDING" ? timeA - timeB : timeB - timeA;
+    });
+
+  const stats = statsRes ?? computeBuyerApprovalStats(items);
+  return { items, stats, source: "api" };
 }
 
 /**
- * PATCH /api/v1/admin/buyer-approvals/:id/verify (PRD v1.5 §6.12)
+ * PATCH /api/v1/admin/buyer-approvals/:id/verify
  */
 export async function verifyBuyerAccountApi(params: {
   id: string;
   action: "APPROVE" | "REJECT";
   rejectReason?: string;
   adminName?: string;
-}): Promise<{ source: "api" | "local" }> {
-  const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/${params.id}/verify`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
-      ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
-    }),
-  });
+}): Promise<{ source: "api" }> {
+  const res = await fetch(
+    `${BASE_URL}/api/v1/admin/buyer-approvals/${params.id}/verify`,
+    {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
+        ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
+      }),
+    },
+  );
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(
@@ -365,24 +348,27 @@ export async function verifyBuyerAccountApi(params: {
 }
 
 /**
- * POST /api/v1/admin/buyer-approvals/bulk-verify (PRD v1.5 §6.12)
+ * POST /api/v1/admin/buyer-approvals/bulk-verify
  */
 export async function bulkVerifyBuyerAccountsApi(params: {
   ids: string[];
   action: "APPROVE" | "REJECT";
   rejectReason?: string;
   adminName?: string;
-}): Promise<{ source: "api" | "local" }> {
-  const res = await fetch(`${BASE_URL}/api/v1/admin/buyer-approvals/bulk-verify`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      buyerIds: params.ids,
-      status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
-      ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
-    }),
-  });
+}): Promise<{ source: "api" }> {
+  const res = await fetch(
+    `${BASE_URL}/api/v1/admin/buyer-approvals/bulk-verify`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        buyerIds: params.ids,
+        status: params.action === "APPROVE" ? "APPROVED" : "REJECTED",
+        ...(params.rejectReason ? { rejectReason: params.rejectReason } : {}),
+      }),
+    },
+  );
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(
@@ -393,4 +379,3 @@ export async function bulkVerifyBuyerAccountsApi(params: {
   }
   return { source: "api" };
 }
-

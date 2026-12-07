@@ -57,7 +57,7 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
     handleToggleDoneLaba,
     toastMessage,
     showToast,
-  } = useBatchDashboard();
+  } = useBatchDashboard(isOwner);
 
   return (
     <div className="space-y-6 pb-12">

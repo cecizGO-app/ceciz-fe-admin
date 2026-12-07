@@ -1,15 +1,11 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import {
-  INITIAL_PAYMENT_ITEMS,
-  INITIAL_VERIFICATION_STATS,
-} from "@/mocks/mockVerificationData";
 import type {
   PaymentItem,
   StatusTab,
   VerificationStats,
 } from "@/types/verification";
 import {
-  getPaymentsApi,
+  getAllPaymentsApi,
   getPaymentStatsApi,
   verifyPaymentApi,
   bulkVerifyPaymentsApi,
@@ -21,11 +17,17 @@ import {
   getAdminUsersApi,
   type BackendUserOption,
 } from "@/services/batch.service";
+import { useNotificationStore } from "@/stores/useNotificationStore";
 
-export const PAGE_SIZE = 8;
+export const PAGE_SIZE = 10;
+
+const CURRENT_MONTH_NAME = new Date().toLocaleDateString("id-ID", {
+  month: "long",
+  year: "numeric",
+});
 
 export function usePaymentVerification() {
-  const [items, setItems] = useState<PaymentItem[]>(INITIAL_PAYMENT_ITEMS);
+  const [items, setItems] = useState<PaymentItem[]>([]);
   const [activeTab, setActiveTab] = useState<StatusTab>("PENDING");
   const [searchQuery, setSearchQuery] = useState("");
   const [methodFilter, setMethodFilter] = useState("ALL");
@@ -75,15 +77,13 @@ export function usePaymentVerification() {
         return [] as BackendUserOption[];
       });
 
-      // 3. Fetch list pembayaran
+      // 3. Fetch seluruh list pembayaran lintas halaman
       const paymentsPromise = Promise.all([
-        getPaymentsApi({
-          limit: 100, // Ambil batch data untuk filter lokal yang responsif
-        }),
+        getAllPaymentsApi(),
         buyersPromise,
       ])
-        .then(([res, buyers]) => {
-          if (Array.isArray(res.data)) {
+        .then(([rawPayments, buyers]) => {
+          if (Array.isArray(rawPayments)) {
             const buyerById = new Map<string, BackendUserOption>();
             const buyerByEmail = new Map<string, BackendUserOption>();
             for (const b of buyers) {
@@ -91,7 +91,7 @@ export function usePaymentVerification() {
               if (b.email) buyerByEmail.set(b.email.toLowerCase(), b);
             }
 
-            const enrichedPayments: BackendPayment[] = res.data.map((p) => {
+            const enrichedPayments: BackendPayment[] = rawPayments.map((p) => {
               const matchedBuyer =
                 (p.buyerId ? buyerById.get(p.buyerId) : undefined) ||
                 (p.buyer?.id ? buyerById.get(p.buyer.id) : undefined) ||
@@ -99,17 +99,18 @@ export function usePaymentVerification() {
                   ? buyerByEmail.get(p.buyer.email.toLowerCase())
                   : undefined);
 
-              if (!matchedBuyer || p.buyer?.idLine) return p;
+              if (!matchedBuyer) return p;
 
               return {
                 ...p,
                 buyer: {
                   ...p.buyer,
                   id: p.buyer?.id || matchedBuyer.id,
-                  name: p.buyer?.name || matchedBuyer.dnLine || matchedBuyer.name,
+                  name: p.buyer?.name || matchedBuyer.name,
+                  dnLine: p.buyer?.dnLine ?? matchedBuyer.dnLine,
                   email: p.buyer?.email ?? matchedBuyer.email,
                   contact: p.buyer?.contact ?? matchedBuyer.contact,
-                  idLine: matchedBuyer.idLine ?? p.buyer?.idLine,
+                  idLine: p.buyer?.idLine || matchedBuyer.idLine,
                   image: p.buyer?.image,
                 },
               };
@@ -120,11 +121,11 @@ export function usePaymentVerification() {
           }
         })
         .catch((err) => {
-          console.warn("Backend payments list API unavailable, using fallback:", err);
+          console.error("Gagal memuat daftar pembayaran dari backend:", err);
           setFetchError(
             err instanceof Error
               ? err.message
-              : "Belum dapat terhubung ke backend live. Menggunakan data cadangan.",
+              : "Gagal memuat daftar pembayaran dari server. Silakan coba lagi.",
           );
         });
 
@@ -151,6 +152,12 @@ export function usePaymentVerification() {
     () => items.filter((i) => i.status === "PENDING").length,
     [items],
   );
+
+  useEffect(() => {
+    if (!isLoading) {
+      useNotificationStore.getState().setBadge("verifikasi", pendingCount);
+    }
+  }, [pendingCount, isLoading]);
   const approvedCount = useMemo(
     () => items.filter((i) => i.status === "APPROVED").length,
     [items],
@@ -160,7 +167,7 @@ export function usePaymentVerification() {
     [items],
   );
 
-  // Gabungan statistik server atau hitungan kalkulasi lokal
+  // Statistik server atau fallback kalkulasi murni dari data live (tanpa angka dummy)
   const stats: VerificationStats = useMemo(() => {
     if (serverStats) {
       return {
@@ -169,38 +176,35 @@ export function usePaymentVerification() {
       };
     }
 
-    const newlyApproved = items.filter(
-      (i) =>
-        i.status === "APPROVED" &&
-        !INITIAL_PAYMENT_ITEMS.find(
-          (o) => o.id === i.id && o.status === "APPROVED",
-        ),
-    );
-    const newlyRejected = items.filter(
-      (i) =>
-        i.status === "REJECTED" &&
-        !INITIAL_PAYMENT_ITEMS.find(
-          (o) => o.id === i.id && o.status === "REJECTED",
-        ),
-    );
-    const extraApprovedAmount = newlyApproved.reduce(
-      (sum, i) => sum + i.nominal,
-      0,
-    );
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const isToday = (iso?: string) => {
+      if (!iso) return false;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return false;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` === todayKey;
+    };
+
+    const waitingToday = items.filter(
+      (i) => i.status === "PENDING" && isToday(i.createdAtIso),
+    ).length;
+    const approvedItems = items.filter((i) => i.status === "APPROVED");
+    const approvedToday = approvedItems.filter((i) => isToday(i.createdAtIso));
+    const rejectedToday = items.filter(
+      (i) => i.status === "REJECTED" && isToday(i.createdAtIso),
+    ).length;
 
     return {
       waitingCount: pendingCount,
-      waitingTodayCount: Math.min(5, pendingCount),
-      approvedTodayCount:
-        INITIAL_VERIFICATION_STATS.approvedTodayCount + newlyApproved.length,
-      approvedTodayAmount:
-        INITIAL_VERIFICATION_STATS.approvedTodayAmount + extraApprovedAmount,
-      rejectedTodayCount:
-        INITIAL_VERIFICATION_STATS.rejectedTodayCount + newlyRejected.length,
-      totalMonthlyVerifiedAmount:
-        INITIAL_VERIFICATION_STATS.totalMonthlyVerifiedAmount +
-        extraApprovedAmount,
-      monthName: INITIAL_VERIFICATION_STATS.monthName,
+      waitingTodayCount: waitingToday,
+      approvedTodayCount: approvedToday.length,
+      approvedTodayAmount: approvedToday.reduce((sum, i) => sum + i.nominal, 0),
+      rejectedTodayCount: rejectedToday,
+      totalMonthlyVerifiedAmount: approvedItems.reduce(
+        (sum, i) => sum + i.nominal,
+        0,
+      ),
+      monthName: CURRENT_MONTH_NAME,
     };
   }, [serverStats, items, pendingCount]);
 
@@ -269,13 +273,18 @@ export function usePaymentVerification() {
   };
 
   const handleToggleSelectRow = (id: string) => {
+    const target = items.find((i) => i.id === id);
+    if (!target || target.status !== "PENDING") return;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
     );
   };
 
   const handleToggleSelectAll = () => {
-    const pageIds = paginatedItems.map((i) => i.id);
+    const pageIds = paginatedItems
+      .filter((i) => i.status === "PENDING")
+      .map((i) => i.id);
+    if (pageIds.length === 0) return;
     const allSelected = pageIds.every((id) => selectedIds.includes(id));
     setSelectedIds((prev) =>
       allSelected
@@ -436,20 +445,16 @@ export function usePaymentVerification() {
   };
 
   /**
-   * Tambah pembayaran manual (Optimistik + Kirim ke POST /api/v1/admin/payments)
+   * Tambah pembayaran manual lalu sinkronkan ulang data & statistik dari server
    */
   const handleAddManualPayment = async (newPayment: PaymentItem) => {
-    // Tambahkan secara optimistik ke tabel
     setItems((prev) => [newPayment, ...prev]);
     showToast(
       `Pembayaran manual ${newPayment.buyerName} (Rp ${newPayment.nominal.toLocaleString("id-ID")}) berhasil ditambahkan!`,
       "success",
     );
 
-    // Refresh statistik metrik
-    getPaymentStatsApi()
-      .then((s) => setServerStats(mapBackendStatsToFrontend(s)))
-      .catch(() => {});
+    await loadPaymentData(false);
   };
 
   return {

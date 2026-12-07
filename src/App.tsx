@@ -33,6 +33,7 @@ import {
   type AuthUser,
 } from "./lib/auth-client";
 import { useNotificationStore } from "./stores/useNotificationStore";
+import { useSidebarBadges } from "./hooks/useSidebarBadges";
 import { Loader2 } from "lucide-react";
 
 function AppContent() {
@@ -49,7 +50,6 @@ function AppContent() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const badges = useNotificationStore((state) => state.badges);
-  const clearBadge = useNotificationStore((state) => state.clearBadge);
 
   // Validate Google OAuth session: prevent BUYER role from accessing Admin Dashboard
   useEffect(() => {
@@ -78,6 +78,14 @@ function AppContent() {
       .then(() => setPermsVersion((v) => v + 1))
       .catch(() => {});
   }, [isAuthorizedAdmin]);
+
+  // Sinkronisasi global angka pending di Sidebar (RBAC-safe, hanya tampil jika > 0)
+  useSidebarBadges({
+    enabled: isAuthorizedAdmin,
+    isOwner: userRole === "owner",
+    canAccessBuyerApprovals:
+      userRole === "owner" || rolesService.hasStaffAccess("approvalBuyer", "view"),
+  });
 
   // Helper RBAC Route Guard (PRD Admin §3 & §6.10)
   const renderOwnerOnly = (element: React.ReactElement) =>
@@ -158,7 +166,6 @@ function AppContent() {
     }
     if (menu === "tracking") navigate("/tracking");
     if (menu === "verifikasi") {
-      clearBadge("verifikasi");
       navigate("/verification");
     }
     if (menu === "tax") navigate("/tax");
@@ -254,10 +261,31 @@ function AppContent() {
                     path="/dashboard"
                     element={
                       <DashboardPage
+                        isOwner={userRole === "owner"}
+                        canAccessBatch={
+                          userRole === "owner" ||
+                          rolesService.hasStaffAccess("batch", "view")
+                        }
+                        canCreateBatch={
+                          userRole === "owner" ||
+                          rolesService.hasStaffAccess("batch", "create")
+                        }
+                        canAccessBuyerApprovals={
+                          userRole === "owner" ||
+                          rolesService.hasStaffAccess("approvalBuyer", "view")
+                        }
+                        canAccessTracking={
+                          userRole === "owner" ||
+                          rolesService.hasStaffAccess("tracking", "view")
+                        }
                         onCreateBatch={() => navigate("/batches/new")}
                         onViewAllBatches={() => navigate("/batches")}
                         onNavigate={handleNavigate}
-                        pendingVerificationCount={badges.verifikasi ?? 0}
+                        pendingVerificationCount={
+                          userRole === "owner"
+                            ? (badges.verifikasi ?? undefined)
+                            : 0
+                        }
                       />
                     }
                   />
