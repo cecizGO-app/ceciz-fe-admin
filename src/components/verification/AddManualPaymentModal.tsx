@@ -17,20 +17,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { PaymentItem, PaymentMethod } from "@/types/verification";
-import { getReceiptImageUrl } from "@/mocks/receiptImages";
 import {
   uploadPaymentProofApi,
   getBatchesApi,
   getBatchByIdApi,
   getBatchFormOptionsApi,
+  getAdminUsersApi,
   createManualPaymentApi,
   mapFrontendMethodToBackend,
   mapBackendPaymentToFrontend,
   lookupInvoiceApi,
   getPaymentsApi,
 } from "@/services";
-import { DEFAULT_RECENT_BATCHES } from "@/mocks/mockDashboardData";
-import { REGISTERED_BUYERS } from "@/components/batch/constants";
 
 interface AddManualPaymentModalProps {
   open: boolean;
@@ -56,95 +54,34 @@ interface BuyerOptionItem {
   id: string;
   name: string;
   username: string;
+  lineGroup?: string | null;
   expectedAmount?: number;
 }
-
-// Mapping kamus buyer untuk mencegah ID teknis seperti 'b_01' tampil ke user
-const KNOWN_BUYER_MAP: Record<
-  string,
-  { name: string; username: string; defaultNominal: number }
-> = {
-  b_01: { name: "Nadia Putri", username: "@b_01", defaultNominal: 222500 },
-  b_02: { name: "Raka Mahendra", username: "@b_02", defaultNominal: 143750 },
-  b_03: { name: "Alya Rahman", username: "@b_03", defaultNominal: 121250 },
-  b_04: { name: "Dimas Anggara", username: "@b_04", defaultNominal: 350000 },
-  b_05: { name: "Siti Rahma", username: "@b_05", defaultNominal: 280000 },
-  "b-01": { name: "Nadia Putri", username: "@b_01", defaultNominal: 222500 },
-  "b-02": { name: "Raka Mahendra", username: "@b_02", defaultNominal: 143750 },
-  "b-03": { name: "Alya Rahman", username: "@b_03", defaultNominal: 121250 },
-  "b-04": { name: "Dimas Anggara", username: "@b_04", defaultNominal: 350000 },
-  "b-05": { name: "Siti Rahma", username: "@b_05", defaultNominal: 280000 },
-};
 
 function resolveBuyerInfo(
   id: string,
   rawName?: string | null,
   rawUsername?: string | null,
+  lineGroup?: string | null,
   expectedAmount?: number,
 ): BuyerOptionItem {
-  const lowerId = (id || "").toLowerCase().trim();
-  const lowerName = (rawName || "").toLowerCase().trim();
+  const cleanName = (rawName || "").trim() || id;
+  const cleanUsername =
+    (rawUsername || "").trim() ||
+    `@${cleanName.toLowerCase().replace(/\s+/g, "_")}`;
 
-  // 1. Cek dari ID known mapping
-  if (KNOWN_BUYER_MAP[lowerId]) {
-    const known = KNOWN_BUYER_MAP[lowerId];
-    return {
-      id,
-      name: known.name,
-      username: known.username,
-      expectedAmount: expectedAmount || known.defaultNominal,
-    };
-  }
-
-  // 2. Cek jika rawName sebenarnya adalah ID (seperti "b_01" atau "b-01")
-  if (KNOWN_BUYER_MAP[lowerName]) {
-    const known = KNOWN_BUYER_MAP[lowerName];
-    return {
-      id,
-      name: known.name,
-      username: known.username,
-      expectedAmount: expectedAmount || known.defaultNominal,
-    };
-  }
-
-  // 3. Cek dari daftar REGISTERED_BUYERS bawaan PRD
-  const fromReg = REGISTERED_BUYERS.find(
-    (b) => b.id.toLowerCase() === lowerId || b.id.toLowerCase() === lowerName,
-  );
-  if (fromReg) {
-    const defaultNom = KNOWN_BUYER_MAP[fromReg.id]?.defaultNominal || 150000;
-    return {
-      id,
-      name: fromReg.name,
-      username: fromReg.username,
-      expectedAmount: expectedAmount || defaultNom,
-    };
-  }
-
-  // 4. Jika nama asli valid (bukan slug id teknis seperti b_01)
-  if (rawName && rawName.trim() && !/^b[-_]0\d$/i.test(rawName)) {
-    return {
-      id,
-      name: rawName.trim(),
-      username:
-        rawUsername || `@${rawName.trim().toLowerCase().replace(/\s+/g, "")}`,
-      expectedAmount: expectedAmount || 150000,
-    };
-  }
-
-  // Fallback aman
   return {
     id,
-    name: "Nadia Putri",
-    username: "@b_01",
-    expectedAmount: expectedAmount || 222500,
+    name: cleanName,
+    username: cleanUsername.startsWith("@") ? cleanUsername : `@${cleanUsername}`,
+    lineGroup,
+    expectedAmount,
   };
 }
 
 export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
   open,
   onOpenChange,
-  availableBatches = [],
   onAddPayment,
 }) => {
   // Batch Options State
@@ -153,11 +90,12 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
   const [selectedBatchCode, setSelectedBatchCode] = useState<string>("");
 
   // Buyer Options State
-  const [allRegisteredBuyers, setAllRegisteredBuyers] = useState<BuyerOptionItem[]>([]);
+  const [allRegisteredBuyers, setAllRegisteredBuyers] = useState<
+    BuyerOptionItem[]
+  >([]);
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>("");
   const [selectedBuyerName, setSelectedBuyerName] = useState<string>("");
-  const [isCustomBuyer, setIsCustomBuyer] = useState(false);
-  const [customBuyerName, setCustomBuyerName] = useState("");
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
 
   // Payment Form Fields
   const [nominalStr, setNominalStr] = useState("");
@@ -181,18 +119,23 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load Batches & Buyers from Backend when modal opens
+  // Load Live Batches & Verified Buyers from Backend when modal opens
   useEffect(() => {
     if (!open) return;
 
     let isMounted = true;
+    setIsLoadingOptions(true);
+    setError(null);
 
-    // 1. Fetch live batches
-    getBatchesApi()
-      .then((liveBatches) => {
+    Promise.allSettled([getBatchesApi(), getBatchFormOptionsApi()])
+      .then(async ([batchesRes, optsRes]) => {
         if (!isMounted) return;
-        if (Array.isArray(liveBatches) && liveBatches.length > 0) {
-          const mapped: BatchOptionItem[] = liveBatches.map((b) => ({
+
+        if (
+          batchesRes.status === "fulfilled" &&
+          Array.isArray(batchesRes.value)
+        ) {
+          const mapped: BatchOptionItem[] = batchesRes.value.map((b) => ({
             id: b.id,
             code: `${b.countryCode}-${String(b.batchNumber).padStart(3, "0")}`,
             title: b.title || `Batch ${b.countryCode}`,
@@ -208,71 +151,48 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
           if (mapped[0]) {
             setSelectedBatchId(mapped[0].id);
             setSelectedBatchCode(mapped[0].code);
+          } else {
+            setSelectedBatchId("");
+            setSelectedBatchCode("");
           }
         } else {
-          // Fallback to default PRD batches or availableBatches
-          const fallbackBatches: BatchOptionItem[] =
-            availableBatches.length > 0
-              ? availableBatches.map((code) => ({ id: code, code, title: `Batch ${code}` }))
-              : DEFAULT_RECENT_BATCHES.map((b) => ({
-                  id: b.id,
-                  code: b.batchNumber,
-                  title: `Batch ${b.countryName}`,
-                  countryName: b.countryName,
-                }));
-          setBatchesList(fallbackBatches);
-          if (fallbackBatches[0]) {
-            setSelectedBatchId(fallbackBatches[0].id);
-            setSelectedBatchCode(fallbackBatches[0].code);
-          }
+          setBatchesList([]);
+          setError("Gagal memuat daftar batch dari server.");
         }
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        const fallbackBatches: BatchOptionItem[] =
-          availableBatches.length > 0
-            ? availableBatches.map((code) => ({ id: code, code, title: `Batch ${code}` }))
-            : DEFAULT_RECENT_BATCHES.map((b) => ({
-                id: b.id,
-                code: b.batchNumber,
-                title: `Batch ${b.countryName}`,
-                countryName: b.countryName,
-              }));
-        setBatchesList(fallbackBatches);
-        if (fallbackBatches[0]) {
-          setSelectedBatchId(fallbackBatches[0].id);
-          setSelectedBatchCode(fallbackBatches[0].code);
-        }
-      });
 
-    // 2. Fetch live buyers
-    getBatchFormOptionsApi()
-      .then((opts) => {
-        if (!isMounted) return;
-        if (opts?.buyers && Array.isArray(opts.buyers) && opts.buyers.length > 0) {
-          const buyersMapped: BuyerOptionItem[] = opts.buyers.map((u) =>
-            resolveBuyerInfo(u.id, u.name, undefined),
-          );
-          setAllRegisteredBuyers(buyersMapped);
-        } else {
-          const defaultBuyers: BuyerOptionItem[] = REGISTERED_BUYERS.map((b) =>
-            resolveBuyerInfo(b.id, b.name, b.username),
-          );
-          setAllRegisteredBuyers(defaultBuyers);
+        let rawBuyers =
+          optsRes.status === "fulfilled" && Array.isArray(optsRes.value?.buyers)
+            ? optsRes.value.buyers
+            : [];
+
+        if (rawBuyers.length === 0) {
+          try {
+            rawBuyers = await getAdminUsersApi({ role: "BUYER" });
+          } catch {
+            // Biarkan kosong jika gagal
+          }
         }
-      })
-      .catch(() => {
+
         if (!isMounted) return;
-        const defaultBuyers: BuyerOptionItem[] = REGISTERED_BUYERS.map((b) =>
-          resolveBuyerInfo(b.id, b.name, b.username),
+
+        const buyersMapped: BuyerOptionItem[] = rawBuyers.map((u) =>
+          resolveBuyerInfo(
+            u.id,
+            u.dnLine?.trim() || u.name,
+            u.idLine?.trim() || u.email,
+            u.lineGroup,
+          ),
         );
-        setAllRegisteredBuyers(defaultBuyers);
+        setAllRegisteredBuyers(buyersMapped);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingOptions(false);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [open, availableBatches]);
+  }, [open]);
 
   // Fetch detailed batch items when selectedBatchId changes to get item pricing
   useEffect(() => {
@@ -289,7 +209,11 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
                 ...b,
                 items: detail.items?.map((it) => ({
                   buyerId: it.buyerId,
-                  buyerName: it.buyerName || (it as unknown as { buyer?: { name?: string } }).buyer?.name || null,
+                  buyerName:
+                    it.buyerName ||
+                    (it as unknown as { buyer?: { name?: string } }).buyer
+                      ?.name ||
+                    null,
                   hargaPerBuyer: it.hargaPerBuyer,
                   hargaJualPerBuyer: it.hargaJualPerBuyer,
                 })),
@@ -300,7 +224,7 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
         );
       })
       .catch(() => {
-        // Silently fallback to existing batch data
+        // Gunakan data batch yang sudah termuat
       });
 
     return () => {
@@ -308,44 +232,46 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
     };
   }, [open, selectedBatchId]);
 
-  // Derived available buyers for selected batch
   const currentBatch = useMemo(() => {
-    return batchesList.find((b) => b.id === selectedBatchId || b.code === selectedBatchCode);
+    return batchesList.find(
+      (b) => b.id === selectedBatchId || b.code === selectedBatchCode,
+    );
   }, [batchesList, selectedBatchId, selectedBatchCode]);
 
-  // List of buyers relevant to the selected batch
+  // List of buyers relevant to the selected batch (sum item amounts per buyer)
   const availableBuyers: BuyerOptionItem[] = useMemo(() => {
-    // If current batch has specific items/buyers, prioritize them
     if (currentBatch?.items && currentBatch.items.length > 0) {
       const batchBuyersMap = new Map<string, BuyerOptionItem>();
       for (const item of currentBatch.items) {
         if (!item.buyerId) continue;
         const reg = allRegisteredBuyers.find((b) => b.id === item.buyerId);
-        const amount = Number(item.hargaJualPerBuyer || item.hargaPerBuyer) || undefined;
-        const resolved = resolveBuyerInfo(
-          item.buyerId,
-          item.buyerName || reg?.name,
-          reg?.username,
-          amount,
-        );
-        batchBuyersMap.set(item.buyerId, resolved);
+        const itemAmount =
+          Number(item.hargaJualPerBuyer || item.hargaPerBuyer) || 0;
+        const existing = batchBuyersMap.get(item.buyerId);
+        if (existing) {
+          existing.expectedAmount = (existing.expectedAmount || 0) + itemAmount;
+        } else {
+          batchBuyersMap.set(
+            item.buyerId,
+            resolveBuyerInfo(
+              item.buyerId,
+              reg?.name || item.buyerName,
+              reg?.username,
+              reg?.lineGroup,
+              itemAmount > 0 ? itemAmount : undefined,
+            ),
+          );
+        }
       }
       if (batchBuyersMap.size > 0) {
         return Array.from(batchBuyersMap.values());
       }
     }
 
-    // Default: Return all registered buyers
-    if (allRegisteredBuyers.length > 0) {
-      return allRegisteredBuyers.map((u) =>
-        resolveBuyerInfo(u.id, u.name, u.username, u.expectedAmount),
-      );
-    }
-
-    return REGISTERED_BUYERS.map((b) => resolveBuyerInfo(b.id, b.name, b.username));
+    return allRegisteredBuyers;
   }, [currentBatch, allRegisteredBuyers]);
 
-  // Auto-fill nominal function with backend invoice check & paid-off detection
+  // Auto-fill nominal with backend invoice lookup & paid-off detection
   const autoFillNominal = useCallback(
     async (buyerId: string, fallbackAmount?: number, buyerName?: string) => {
       setIsCheckingInvoice(true);
@@ -354,7 +280,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
       const targetBatchId = selectedBatchId;
       const targetBatchCode = selectedBatchCode;
 
-      // 1. Cek backend invoice lookup
       if (buyerId && (targetBatchId || targetBatchCode)) {
         try {
           const batchIdentifier = targetBatchId || targetBatchCode;
@@ -371,7 +296,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
               invoiceStatus: inv.invoiceStatus,
             });
 
-            // Tagihan sudah LUNAS (Sisa Rp 0 atau status PAID)
             if (inv.remainingAmount === 0 || inv.invoiceStatus === "PAID") {
               setIsPaidOff(true);
               setNominalStr("0");
@@ -379,7 +303,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
               return;
             }
 
-            // Masih ada sisa tagihan
             if (inv.remainingAmount > 0) {
               setIsPaidOff(false);
               setNominalStr(inv.remainingAmount.toLocaleString("id-ID"));
@@ -390,74 +313,63 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
         } catch (err) {
           console.warn("Invoice lookup warning:", err);
         }
-      }
 
-      // 2. Secondary check via payments list (cek apakah sudah ada pembayaran APPROVED di batch ini)
-      if (buyerId && (targetBatchId || targetBatchCode)) {
+        // Secondary check via payments list
         try {
           const paymentsRes = await getPaymentsApi({
             batchId: targetBatchId || undefined,
           });
           if (paymentsRes?.data && Array.isArray(paymentsRes.data)) {
             const lowerTargetId = buyerId.toLowerCase();
-            const lowerTargetName = (buyerName || selectedBuyerName || "").toLowerCase().trim();
+            const lowerTargetName = (buyerName || selectedBuyerName || "")
+              .toLowerCase()
+              .trim();
 
-            const buyerPayments = paymentsRes.data.filter((p) => {
+            const approvedPayments = paymentsRes.data.filter((p) => {
+              if (p.verificationStatus !== "APPROVED") return false;
               const pBuyerId = (p.buyerId || p.buyer?.id || "").toLowerCase();
               const pBuyerName = (p.buyer?.name || "").toLowerCase().trim();
-              const pBatchCode = (p.batch?.code || p.batchCode || "").toUpperCase();
+              const pBatchCode = (
+                p.batch?.code ||
+                p.batchCode ||
+                ""
+              ).toUpperCase();
               const currBatchCode = (targetBatchCode || "").toUpperCase();
-
-              const pBatchId = p.batch?.id || p.invoice?.batchId || p.invoice?.batch?.id;
+              const pBatchId =
+                p.batch?.id || p.invoice?.batchId || p.invoice?.batch?.id;
               const isBatchMatch =
                 !currBatchCode ||
                 pBatchCode === currBatchCode ||
                 (targetBatchId ? pBatchId === targetBatchId : false);
               const isBuyerMatch =
                 pBuyerId === lowerTargetId ||
-                pBuyerName === lowerTargetName ||
-                (lowerTargetName && pBuyerName.includes(lowerTargetName)) ||
-                (lowerTargetName && lowerTargetName.includes(pBuyerName)) ||
-                (lowerTargetId === "b_03" && pBuyerName.includes("alya")) ||
-                (lowerTargetId === "b_01" && pBuyerName.includes("nadia"));
-
+                (lowerTargetName !== "" && pBuyerName === lowerTargetName);
               return isBatchMatch && isBuyerMatch;
             });
 
-            const approvedPayments = buyerPayments.filter(
-              (p) => p.verificationStatus === "APPROVED",
-            );
-
-            if (approvedPayments.length > 0) {
+            if (approvedPayments.length > 0 && fallbackAmount) {
               const totalPaid = approvedPayments.reduce(
                 (sum, p) => sum + Number(p.amount || 0),
                 0,
               );
-              const expected = fallbackAmount || Number(approvedPayments[0].amount) || 149800;
-              const remaining = Math.max(expected - totalPaid, 0);
+              const remaining = Math.max(fallbackAmount - totalPaid, 0);
 
-              if (remaining === 0 || totalPaid >= expected) {
+              setInvoiceInfo({
+                totalAmount: fallbackAmount,
+                totalPaid,
+                remainingAmount: remaining,
+                invoiceStatus: remaining === 0 ? "PAID" : "UNPAID",
+              });
+
+              if (remaining === 0) {
                 setIsPaidOff(true);
-                setInvoiceInfo({
-                  totalAmount: expected,
-                  totalPaid: totalPaid,
-                  remainingAmount: 0,
-                  invoiceStatus: "PAID",
-                });
                 setNominalStr("0");
-                setIsCheckingInvoice(false);
-                return;
               } else {
                 setIsPaidOff(false);
-                setInvoiceInfo({
-                  totalAmount: expected,
-                  totalPaid: totalPaid,
-                  remainingAmount: remaining,
-                });
                 setNominalStr(remaining.toLocaleString("id-ID"));
-                setIsCheckingInvoice(false);
-                return;
               }
+              setIsCheckingInvoice(false);
+              return;
             }
           }
         } catch (checkErr) {
@@ -465,19 +377,21 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
         }
       }
 
-      // 3. Fallback: Belum lunas / transaksi baru
       setIsPaidOff(false);
       setInvoiceInfo(null);
-      const amount = fallbackAmount || 222500;
-      setNominalStr(amount.toLocaleString("id-ID"));
+      setNominalStr(
+        fallbackAmount && fallbackAmount > 0
+          ? Math.round(fallbackAmount).toLocaleString("id-ID")
+          : "",
+      );
       setIsCheckingInvoice(false);
     },
     [selectedBatchId, selectedBatchCode, selectedBuyerName],
   );
 
-  // When availableBuyers or selected batch changes, auto-select buyer and auto-fill nominal
+  // Auto-select buyer when batch / buyers list changes
   useEffect(() => {
-    if (availableBuyers.length > 0 && !isCustomBuyer) {
+    if (availableBuyers.length > 0) {
       const match = availableBuyers.find((b) => b.id === selectedBuyerId);
       if (!match) {
         const first = availableBuyers[0];
@@ -487,36 +401,27 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
       } else {
         autoFillNominal(match.id, match.expectedAmount, match.name);
       }
-    }
-  }, [availableBuyers, selectedBatchId, selectedBuyerId, isCustomBuyer, autoFillNominal]);
-
-  // When admin selects a batch from dropdown
-  const handleSelectBatch = (batchIdOrCode: string) => {
-    const target = batchesList.find((b) => b.id === batchIdOrCode || b.code === batchIdOrCode);
-    if (target) {
-      setSelectedBatchId(target.id);
-      setSelectedBatchCode(target.code);
-      if (selectedBuyerId) {
-        const buyer = availableBuyers.find((b) => b.id === selectedBuyerId);
-        autoFillNominal(selectedBuyerId, buyer?.expectedAmount, buyer?.name || selectedBuyerName);
-      }
-    }
-  };
-
-  // When admin selects a buyer from dropdown
-  const handleSelectBuyer = (buyerId: string) => {
-    if (buyerId === "CUSTOM_NEW") {
-      setIsCustomBuyer(true);
+    } else {
       setSelectedBuyerId("");
       setSelectedBuyerName("");
       setNominalStr("");
       setIsPaidOff(false);
       setInvoiceInfo(null);
-      return;
     }
+  }, [availableBuyers, selectedBatchId, selectedBuyerId, autoFillNominal]);
 
-    setIsCustomBuyer(false);
-    const target: BuyerOptionItem | undefined =
+  const handleSelectBatch = (batchIdOrCode: string) => {
+    const target = batchesList.find(
+      (b) => b.id === batchIdOrCode || b.code === batchIdOrCode,
+    );
+    if (target) {
+      setSelectedBatchId(target.id);
+      setSelectedBatchCode(target.code);
+    }
+  };
+
+  const handleSelectBuyer = (buyerId: string) => {
+    const target =
       availableBuyers.find((b) => b.id === buyerId) ||
       allRegisteredBuyers.find((b) => b.id === buyerId);
     if (target) {
@@ -528,8 +433,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
   };
 
   const resetForm = () => {
-    setIsCustomBuyer(false);
-    setCustomBuyerName("");
     setNominalStr("");
     setIsPaidOff(false);
     setIsCheckingInvoice(false);
@@ -550,21 +453,28 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
       const file = e.target.files[0];
       setSelectedFileName(file.name);
       setSelectedFile(file);
+      if (error) setError(null);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const finalBuyerName = (isCustomBuyer ? customBuyerName : selectedBuyerName).trim();
-    if (!finalBuyerName) {
-      setError("Silakan pilih atau masukkan nama buyer.");
+    if (!selectedBatchId) {
+      setError("Silakan pilih batch terlebih dahulu.");
+      return;
+    }
+
+    if (!selectedBuyerId || !selectedBuyerName.trim()) {
+      setError("Silakan pilih akun buyer terverifikasi.");
       return;
     }
 
     const nominal = parseInt(nominalStr.replace(/\D/g, ""), 10);
     if (isPaidOff && (!nominal || nominal <= 0)) {
-      setError("Tagihan buyer di batch ini sudah LUNAS (Sisa Rp 0). Tidak perlu menambah pembayaran lagi.");
+      setError(
+        "Tagihan buyer di batch ini sudah LUNAS (Sisa Rp 0). Tidak perlu menambah pembayaran lagi.",
+      );
       return;
     }
     if (!nominal || nominal <= 0) {
@@ -573,76 +483,35 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
     }
 
     setIsUploading(true);
+    setError(null);
+
     let uploadedUrl = "";
     if (selectedFile) {
       try {
         const uploadRes = await uploadPaymentProofApi(selectedFile);
         uploadedUrl = uploadRes.url;
       } catch (uploadErr) {
-        console.warn("Upload ke R2 gagal, menggunakan fallback gambar:", uploadErr);
+        setIsUploading(false);
+        setError(
+          uploadErr instanceof Error
+            ? `Gagal mengunggah bukti bayar: ${uploadErr.message}`
+            : "Gagal mengunggah bukti bayar ke server. Silakan coba lagi.",
+        );
+        return;
       }
     }
-    setIsUploading(false);
 
-    const uniqueId = `pay-manual-${Date.now().toString().slice(-6)}`;
-    const ref = `MANUAL-${Date.now().toString().slice(-6)}`;
-
-    const now = new Date();
-    const hours = String(now.getHours()).padStart(2, "0");
-    const minutes = String(now.getMinutes()).padStart(2, "0");
-    const [, month, day] = paymentDate.split("-");
-    const monthsIndo = [
-      "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-      "Juli", "Agu", "Sep", "Okt", "Nov", "Des"
-    ];
-    const monthName = monthsIndo[parseInt(month, 10) - 1] || month;
-    const timeFormatted = `${parseInt(day, 10)} ${monthName}, ${hours}:${minutes} WIB`;
-
-    const matchedBuyer = availableBuyers.find(
-      (b) => b.id === selectedBuyerId || b.name === finalBuyerName,
-    );
-    const resolvedUsername =
-      matchedBuyer?.username ||
-      (selectedBuyerId && /^b[-_]0\d$/i.test(selectedBuyerId)
-        ? `@${selectedBuyerId.toLowerCase().replace("-", "_")}`
-        : `@${finalBuyerName.toLowerCase().replace(/\s+/g, "")}`);
-
-    const newItem: PaymentItem = {
-      id: uniqueId,
-      buyerName: finalBuyerName,
-      buyerUsername: resolvedUsername,
-      batchCode: selectedBatchCode || "KR-015",
-      nominal,
-      paymentMethod,
-      uploadTime: timeFormatted,
-      uploadDate: paymentDate,
-      source: "Admin",
-      status,
-      keterangan: keterangan.trim() || `Pembayaran manual batch ${selectedBatchCode}`,
-      proofImageUrl:
-        uploadedUrl || getReceiptImageUrl(paymentMethod, nominal, finalBuyerName, ref),
-      proofDetail: {
-        bankSender: `${paymentMethod} (Input Manual)`,
-        senderName: finalBuyerName.toUpperCase(),
-        accountNumberMasked: "Manual Admin Input",
-        targetAccount: "Ceciz GO Admin Kas",
-        referenceNumber: ref,
-        transferTime: timeFormatted,
-        notes: keterangan.trim() || `Input Pembayaran Manual Admin Batch ${selectedBatchCode}`,
-      },
-      verifiedAt: status === "APPROVED" ? "Hari ini, otomatis" : undefined,
-      verifiedBy: status === "APPROVED" ? "Admin (Manual)" : undefined,
-    };
-
-    const adminNotes = `[Input Admin] ${keterangan.trim() || `Pembayaran manual batch ${selectedBatchCode}`}`;
+    const adminNotes = `[Input Admin] ${
+      keterangan.trim() || `Pembayaran manual batch ${selectedBatchCode}`
+    }`;
     const backendMethod = mapFrontendMethodToBackend(paymentMethod);
 
     try {
       const created = await createManualPaymentApi({
         batchCode: selectedBatchCode,
-        batchId: selectedBatchId || undefined,
-        buyerId: selectedBuyerId || undefined,
-        buyerName: finalBuyerName,
+        batchId: selectedBatchId,
+        buyerId: selectedBuyerId,
+        buyerName: selectedBuyerName.trim(),
         amount: nominal,
         paymentMethod: backendMethod,
         paymentDate,
@@ -652,9 +521,7 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
         verificationStatus: status,
       });
 
-      const mapped = created?.id
-        ? mapBackendPaymentToFrontend(created)
-        : newItem;
+      const mapped = mapBackendPaymentToFrontend(created);
       onAddPayment(mapped);
       handleClose();
     } catch (apiErr) {
@@ -663,6 +530,8 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
           ? `Gagal menyimpan ke server: ${apiErr.message}`
           : "Gagal menyimpan pembayaran manual ke server.",
       );
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -675,7 +544,7 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
             Tambah Pembayaran Manual
           </DialogTitle>
           <DialogDescription className="text-xs text-[#71717A] mt-0.5">
-            Pilih Batch dan Buyer untuk mencatat pelunasan otomatis
+            Pilih Batch dan Buyer terverifikasi untuk mencatat pelunasan manual
           </DialogDescription>
         </div>
 
@@ -688,23 +557,29 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           {/* Row 1: Dropdown Batch & Dropdown Buyer */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* 1. Dropdown Batch: Hanya Nomor Batch */}
             <div>
               <label className="text-xs font-bold text-[#18181B] block mb-1">
                 Pilih Batch <span className="text-[#EC4899]">*</span>
               </label>
               <Select
-                value={selectedBatchId || selectedBatchCode}
+                value={selectedBatchId}
                 onValueChange={handleSelectBatch}
+                disabled={isLoadingOptions || batchesList.length === 0}
               >
                 <SelectTrigger className="h-10 text-xs font-semibold text-[#18181B] rounded-[12px] border-[#FCE7F3] cursor-pointer">
-                  <SelectValue placeholder="Pilih Batch..." />
+                  <SelectValue
+                    placeholder={
+                      isLoadingOptions
+                        ? "Memuat batch..."
+                        : "Pilih Batch..."
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent className="rounded-[12px] border-[#FCE7F3] max-h-56">
                   {batchesList.map((batch) => (
                     <SelectItem
-                      key={batch.id || batch.code}
-                      value={batch.id || batch.code}
+                      key={batch.id}
+                      value={batch.id}
                       className="text-xs font-semibold text-[#18181B] cursor-pointer"
                     >
                       {batch.code}
@@ -714,66 +589,49 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
               </Select>
             </div>
 
-            {/* 2. Dropdown Buyer: Nama Buyer Asli */}
             <div>
               <label className="text-xs font-bold text-[#18181B] block mb-1">
                 Pilih Buyer <span className="text-[#EC4899]">*</span>
               </label>
-              {!isCustomBuyer ? (
-                <Select
-                  value={selectedBuyerId}
-                  onValueChange={handleSelectBuyer}
-                >
-                  <SelectTrigger className="h-10 text-xs font-medium rounded-[12px] border-[#FCE7F3] cursor-pointer">
-                    <SelectValue placeholder="Pilih Buyer..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-[12px] border-[#FCE7F3] max-h-56">
-                    {availableBuyers.map((buyer) => (
-                      <SelectItem
-                        key={buyer.id}
-                        value={buyer.id}
-                        className="text-xs cursor-pointer"
-                      >
-                        <span className="font-semibold text-[#18181B]">{buyer.name}</span>
-                        <span className="text-[#A1A1AA] text-[11px] ml-1.5">{buyer.username}</span>
-                      </SelectItem>
-                    ))}
-                    <SelectItem
-                      value="CUSTOM_NEW"
-                      className="text-xs text-[#EC4899] font-medium border-t border-zinc-100 cursor-pointer"
-                    >
-                      + Tulis Nama Buyer Lain...
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    value={customBuyerName}
-                    onChange={(e) => {
-                      setCustomBuyerName(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="Ketik nama buyer..."
-                    className="h-10 text-xs rounded-[12px] border-[#FCE7F3] focus-visible:ring-[#EC4899]"
-                    autoFocus
+              <Select
+                value={selectedBuyerId}
+                onValueChange={handleSelectBuyer}
+                disabled={isLoadingOptions || availableBuyers.length === 0}
+              >
+                <SelectTrigger className="h-10 text-xs font-medium rounded-[12px] border-[#FCE7F3] cursor-pointer">
+                  <SelectValue
+                    placeholder={
+                      isLoadingOptions
+                        ? "Memuat buyer..."
+                        : "Pilih Buyer..."
+                    }
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setIsCustomBuyer(false)}
-                    className="h-10 px-2 text-[11px] text-[#71717A] hover:text-[#18181B] cursor-pointer shrink-0"
-                  >
-                    Batal
-                  </Button>
-                </div>
-              )}
+                </SelectTrigger>
+                <SelectContent className="rounded-[12px] border-[#FCE7F3] max-h-56">
+                  {availableBuyers.map((buyer) => (
+                    <SelectItem
+                      key={buyer.id}
+                      value={buyer.id}
+                      className="text-xs cursor-pointer"
+                    >
+                      <span className="font-semibold text-[#18181B]">
+                        {buyer.name}
+                      </span>
+                      <span className="text-[#A1A1AA] text-[11px] ml-1.5">
+                        {buyer.username}
+                        {buyer.lineGroup
+                          ? ` · ${buyer.lineGroup.replace("_", " ")}`
+                          : ""}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
           {/* Row 2: Nominal (Auto-filled) & Metode Pembayaran */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Nominal (Auto-filled & Editable) */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-[#18181B]">
@@ -803,14 +661,13 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
                   if (error) setError(null);
                 }}
                 placeholder="Rp 0"
-                className={`h-10 text-xs font-bold rounded-[12px] focus-visible:ring-[#EC4899] ${
+                className={`h-10 text-xs font-bold tabular-nums rounded-[12px] focus-visible:ring-[#EC4899] ${
                   isPaidOff
                     ? "text-emerald-700 bg-emerald-50/40 border-emerald-300"
                     : "text-[#18181B] border-[#FCE7F3]"
                 }`}
               />
 
-              {/* Status Tagihan Lunas / Sisa Rp 0 */}
               {isPaidOff && (
                 <div className="mt-2 p-2.5 rounded-[10px] bg-emerald-50/90 border border-emerald-200 flex items-start gap-2 animate-in fade-in duration-200">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -818,7 +675,7 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
                     <div className="font-bold text-emerald-900">
                       Tagihan buyer di batch ini sudah LUNAS (Sisa Rp 0)
                     </div>
-                    <div className="text-emerald-700 mt-0.5">
+                    <div className="text-emerald-700 mt-0.5 tabular-nums">
                       {invoiceInfo?.totalPaid
                         ? `Total pembayaran tercatat: Rp ${invoiceInfo.totalPaid.toLocaleString("id-ID")}`
                         : "Seluruh tagihan pesanan buyer telah disetujui."}
@@ -828,7 +685,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
               )}
             </div>
 
-            {/* Metode Pembayaran */}
             <div>
               <label className="text-xs font-bold text-[#18181B] block mb-1">
                 Metode Pembayaran
@@ -841,12 +697,24 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
                   <SelectValue placeholder="Pilih Metode" />
                 </SelectTrigger>
                 <SelectContent className="rounded-[12px] border-[#FCE7F3]">
-                  <SelectItem value="BCA" className="text-xs">BCA</SelectItem>
-                  <SelectItem value="QRIS" className="text-xs">QRIS</SelectItem>
-                  <SelectItem value="SeaBank" className="text-xs">SeaBank</SelectItem>
-                  <SelectItem value="ShopeePay" className="text-xs">ShopeePay</SelectItem>
-                  <SelectItem value="Tunai / Cash" className="text-xs">Tunai / Cash</SelectItem>
-                  <SelectItem value="Lainnya" className="text-xs">Lainnya</SelectItem>
+                  <SelectItem value="BCA" className="text-xs">
+                    BCA
+                  </SelectItem>
+                  <SelectItem value="QRIS" className="text-xs">
+                    QRIS
+                  </SelectItem>
+                  <SelectItem value="SeaBank" className="text-xs">
+                    SeaBank
+                  </SelectItem>
+                  <SelectItem value="ShopeePay" className="text-xs">
+                    ShopeePay
+                  </SelectItem>
+                  <SelectItem value="Tunai / Cash" className="text-xs">
+                    Tunai / Cash
+                  </SelectItem>
+                  <SelectItem value="Lainnya" className="text-xs">
+                    Lainnya
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -854,7 +722,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
 
           {/* Row 3: Tanggal Pembayaran & Upload Bukti (Opsional) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Tanggal Pembayaran */}
             <div>
               <label className="text-xs font-bold text-[#18181B] block mb-1">
                 Tanggal Pembayaran
@@ -867,7 +734,6 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
               />
             </div>
 
-            {/* Bukti Pembayaran (File Upload) */}
             <div>
               <label className="text-xs font-bold text-[#18181B] block mb-1">
                 Bukti Pembayaran{" "}
@@ -947,11 +813,11 @@ export const AddManualPaymentModal: React.FC<AddManualPaymentModalProps> = ({
             </Button>
             <Button
               type="submit"
-              disabled={isUploading}
+              disabled={isUploading || isLoadingOptions}
               className="h-10 px-5 text-xs font-bold rounded-[12px] bg-[#EC4899] hover:bg-[#DB2777] text-white shadow-md shadow-[#EC4899]/20 cursor-pointer flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              {isUploading ? "Mengunggah..." : "Simpan Pembayaran"}
+              {isUploading ? "Menyimpan..." : "Simpan Pembayaran"}
             </Button>
           </div>
         </form>

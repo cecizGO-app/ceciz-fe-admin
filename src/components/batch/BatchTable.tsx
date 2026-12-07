@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -48,6 +48,11 @@ export const BatchTable: React.FC<BatchTableProps> = ({
   onDeleteBatch,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [batches]);
+
   const totalPages = Math.max(1, Math.ceil(batches.length / BATCH_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = batches.length === 0 ? 0 : (safePage - 1) * BATCH_PAGE_SIZE + 1;
@@ -101,7 +106,7 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                 return (
                   <TableRow
                     key={batch.id}
-                    className="border-b border-[#FCE7F3]/70 hover:bg-[#FFF5FA]/40 transition-colors"
+                    className="border-b border-[#FCE7F3]/70 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
                   >
                     {/* Nomor Batch */}
                     <TableCell className="py-3.5 px-5 font-bold text-xs text-[#18181B]">
@@ -140,12 +145,12 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                     </TableCell>
 
                     {/* Buyer */}
-                    <TableCell className="py-3.5 px-4 text-xs text-[#71717A]">
+                    <TableCell className="py-3.5 px-4 text-xs text-[#71717A] tabular-nums">
                       {batch.buyerCount} buyer
                     </TableCell>
 
                     {/* Total PC */}
-                    <TableCell className="py-3.5 px-4 text-xs font-bold text-[#18181B]">
+                    <TableCell className="py-3.5 px-4 text-xs font-bold text-[#18181B] tabular-nums">
                       {batch.totalPc} PC
                     </TableCell>
 

@@ -17,7 +17,7 @@ interface UpdateKursModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentRates: ExchangeRates;
-  onSaveRates: (newRates: ExchangeRates) => void;
+  onSaveRates: (newRates: ExchangeRates) => Promise<void> | void;
 }
 
 export const UpdateKursModal: React.FC<UpdateKursModalProps> = ({
@@ -27,6 +27,7 @@ export const UpdateKursModal: React.FC<UpdateKursModalProps> = ({
   onSaveRates,
 }) => {
   const [formData, setFormData] = useState<ExchangeRates>(currentRates);
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
@@ -35,18 +36,25 @@ export const UpdateKursModal: React.FC<UpdateKursModalProps> = ({
     onOpenChange(isOpen);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(
       now.getMinutes(),
     ).padStart(2, "0")} WIB`;
 
-    onSaveRates({
-      ...formData,
-      checkedTime: timeStr,
-    });
-    onOpenChange(false);
+    setIsSaving(true);
+    try {
+      await onSaveRates({
+        ...formData,
+        checkedTime: timeStr,
+      });
+      onOpenChange(false);
+    } catch {
+      // Error ditangani toast di parent; biarkan modal tetap terbuka
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -148,6 +156,7 @@ export const UpdateKursModal: React.FC<UpdateKursModalProps> = ({
             <Button
               type="button"
               variant="outline"
+              disabled={isSaving}
               onClick={() => onOpenChange(false)}
               className="cursor-pointer"
             >
@@ -155,9 +164,10 @@ export const UpdateKursModal: React.FC<UpdateKursModalProps> = ({
             </Button>
             <Button
               type="submit"
+              disabled={isSaving}
               className="bg-[#EC4899] hover:bg-[#DB2777] text-white cursor-pointer font-semibold"
             >
-              Simpan Kurs
+              {isSaving ? "Menyimpan..." : "Simpan Kurs"}
             </Button>
           </DialogFooter>
         </form>

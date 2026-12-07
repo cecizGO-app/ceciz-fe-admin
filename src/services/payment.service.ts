@@ -27,6 +27,7 @@ export interface BackendPayment {
   buyer?: {
     id: string;
     name: string;
+    dnLine?: string | null;
     email?: string | null;
     contact?: string | null;
     idLine?: string | null;
@@ -196,22 +197,12 @@ export function mapBackendPaymentToFrontend(p: BackendPayment): PaymentItem {
   }
 
   // 2. Resolve Clean Buyer Name & Username
-  let rawName = p.buyer?.name || "Anonim";
-  const rawId = (p.buyerId || p.buyer?.id || "").toLowerCase();
-  const lowerName = rawName.toLowerCase().trim();
-
-  // Resolve dummy database IDs to real buyer names
-  if (rawId === "b_01" || rawId === "b-01" || lowerName === "b_01" || lowerName === "b-01") {
-    rawName = "Nadia Putri";
-  } else if (rawId === "b_02" || rawId === "b-02" || lowerName === "b_02" || lowerName === "b-02") {
-    rawName = "Raka Mahendra";
-  } else if (rawId === "b_03" || rawId === "b-03" || lowerName === "b_03" || lowerName === "b-03") {
-    rawName = "Alya Rahman";
-  } else if (rawId === "b_04" || rawId === "b-04" || lowerName === "b_04" || lowerName === "b-04") {
-    rawName = "Dimas Anggara";
-  } else if (rawId === "b_05" || rawId === "b-05" || lowerName === "b_05" || lowerName === "b-05") {
-    rawName = "Siti Rahma";
-  }
+  const rawName =
+    p.buyer?.dnLine?.trim() ||
+    p.buyer?.name?.trim() ||
+    p.buyer?.email?.trim() ||
+    p.buyerId ||
+    "Anonim";
 
   const rawIdLine = p.buyer?.idLine?.trim();
   const rawEmail = p.buyer?.email?.trim();
@@ -240,11 +231,7 @@ export function mapBackendPaymentToFrontend(p: BackendPayment): PaymentItem {
       : undefined;
 
   let buyerUsername = "";
-  if (rawId && /^b[-_]0\d$/i.test(rawId)) {
-    buyerUsername = `@${rawId.toLowerCase().replace("-", "_")}`;
-  } else if (validIdLine && /^b[-_]0\d$/i.test(validIdLine)) {
-    buyerUsername = `@${validIdLine.toLowerCase().replace("-", "_")}`;
-  } else if (validIdLine) {
+  if (validIdLine) {
     buyerUsername = `@${validIdLine.replace(/^@/, "")}`;
   } else if (validHandle) {
     buyerUsername = validHandle.startsWith("@") ? validHandle : `@${validHandle}`;
@@ -253,7 +240,7 @@ export function mapBackendPaymentToFrontend(p: BackendPayment): PaymentItem {
     buyerUsername = !isPhoneLike(prefix)
       ? `@${prefix}`
       : `@${rawName.trim().toLowerCase().replace(/\s+/g, "_")}`;
-  } else if (rawName && rawName !== "Anonim" && !/^b[-_]0\d$/i.test(rawName)) {
+  } else if (rawName && rawName !== "Anonim") {
     const slug = rawName.trim().toLowerCase().replace(/\s+/g, "_");
     buyerUsername = `@${slug}`;
   } else {
@@ -402,6 +389,36 @@ export async function getPaymentsApi(
     data: Array.isArray(json?.data) ? json.data : [],
     meta: json?.meta,
   };
+}
+
+/**
+ * Mengambil seluruh daftar pembayaran lintas halaman agar data > 100 tidak terpotong
+ */
+export async function getAllPaymentsApi(
+  params?: Omit<GetPaymentsParams, "page" | "limit">,
+): Promise<BackendPayment[]> {
+  const PAGE_LIMIT = 100;
+  const firstPage = await getPaymentsApi({
+    ...params,
+    page: 1,
+    limit: PAGE_LIMIT,
+  });
+
+  const allItems: BackendPayment[] = [...firstPage.data];
+  const totalPages = Math.min(firstPage.meta?.totalPages ?? 1, 20);
+
+  if (totalPages > 1) {
+    const restPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, idx) =>
+        getPaymentsApi({ ...params, page: idx + 2, limit: PAGE_LIMIT }),
+      ),
+    );
+    for (const res of restPages) {
+      allItems.push(...res.data);
+    }
+  }
+
+  return allItems;
 }
 
 /**

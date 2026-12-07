@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { Check, RefreshCw, AlertCircle, XCircle } from "lucide-react";
 import {
   KursBanner,
   DashboardStatsGrid,
@@ -10,11 +10,17 @@ import {
   TeamActivityCard,
   UpdateKursModal,
 } from "@/components/dashboard";
+import { Button } from "@/components/ui/button";
 import type { ExchangeRates } from "@/types/dashboard";
 import { useDashboard } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 interface DashboardPageProps {
+  isOwner?: boolean;
+  canAccessBatch?: boolean;
+  canCreateBatch?: boolean;
+  canAccessBuyerApprovals?: boolean;
+  canAccessTracking?: boolean;
   onCreateBatch?: () => void;
   onViewAllBatches?: () => void;
   onNavigate?: (menu: string) => void;
@@ -22,6 +28,11 @@ interface DashboardPageProps {
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
+  isOwner = true,
+  canAccessBatch = true,
+  canCreateBatch = true,
+  canAccessBuyerApprovals = true,
+  canAccessTracking = true,
   onCreateBatch,
   onViewAllBatches,
   onNavigate,
@@ -37,60 +48,89 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     totalBatchesMonth,
     periodLabel,
     isSyncing,
-    isLiveBackend,
     lastUpdated,
+    error,
     refetch,
     updateRates,
-  } = useDashboard();
+  } = useDashboard({
+    isOwner,
+    canAccessBuyerApprovals,
+  });
 
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
 
-  // Notifikasi badge hanya muncul jika ada aksi/bukti baru yang belum dicek (> 0)
-  const pendingVerificationBadge =
-    propPendingCount !== undefined
+  const pendingVerificationBadge = isOwner
+    ? propPendingCount !== undefined && propPendingCount > 0
       ? propPendingCount
-      : (metricStats.pendingVerifications ?? 0);
+      : (metricStats.pendingVerifications ?? 0)
+    : 0;
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (message: string, type: "success" | "error" = "success") => {
+    setToast({ message, type });
     setTimeout(() => {
-      setToastMessage(null);
-    }, 3000);
+      setToast(null);
+    }, 3500);
   };
 
   const handleSaveRates = async (newRates: ExchangeRates) => {
-    await updateRates(newRates);
-    showToast("Kurs harian berhasil disimpan ke server & diterapkan!");
+    try {
+      await updateRates(newRates);
+      showToast("Kurs harian berhasil disimpan ke server & diterapkan!");
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? `Gagal menyimpan kurs: ${err.message}`
+          : "Gagal menyimpan kurs harian ke server.",
+        "error",
+      );
+      throw err;
+    }
   };
 
   const handleManualSync = async () => {
-    await refetch();
-    showToast(
-      isLiveBackend
-        ? "Dashboard berhasil disinkronkan dengan backend!"
-        : "Data dashboard diperbarui.",
-    );
+    const ok = await refetch();
+    if (ok) {
+      showToast("Dashboard berhasil disinkronkan dengan server!");
+    } else {
+      showToast("Gagal menyinkronkan data dashboard dari server.", "error");
+    }
   };
 
   return (
     <div className="space-y-6 pb-12">
       {/* Toast Notifikasi Ringkas */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-[#18181B] text-white px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          className={cn(
+            "fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-[12px] shadow-lg text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 duration-150",
+            toast.type === "success"
+              ? "bg-[#18181B] text-white"
+              : "bg-rose-600 text-white",
+          )}
+        >
+          {toast.type === "success" ? (
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <XCircle className="w-4 h-4 text-white shrink-0" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
 
-      {/* Header Halaman Sesuai PRD §5 */}
+      {/* Header Halaman */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <h1 className="text-[24px] sm:text-[30px] font-bold text-[#18181B] tracking-tight">
           Dashboard
         </h1>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <p className="text-xs text-[#71717A]">Diperbarui: {lastUpdated}</p>
+          <p className="text-xs text-[#71717A] tabular-nums">
+            Diperbarui: {lastUpdated}
+          </p>
           <button
             type="button"
             onClick={handleManualSync}
@@ -109,29 +149,64 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       </div>
 
-      {/* Widget: Kurs Hari Ini (Rate Harian — 1 klik update sesuai PRD §5) */}
+      {/* Error Alert Banner */}
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleManualSync}
+            className="h-8 text-xs font-semibold text-rose-700 border-rose-300 hover:bg-rose-100 self-start sm:self-auto cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      )}
+
+      {/* Widget: Kurs Hari Ini (Update Kurs khusus Owner) */}
       <KursBanner
         rates={rates}
+        canUpdateRates={isOwner}
         onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
       />
 
-      {/* Widget: Statistik Hari Ini (PRD §5: total batch aktif, bayar pending, denda, dll) */}
+      {/* Widget: Statistik Hari Ini (RBAC-aware untuk Owner vs Staff) */}
       <DashboardStatsGrid
         stats={metricStats}
-        onNavigateBatch={onViewAllBatches}
-        onNavigateVerifikasi={() => onNavigate?.("verifikasi")}
-        onNavigateTracking={() => onNavigate?.("tracking")}
-        onNavigateTax={() => onNavigate?.("tax")}
+        isOwner={isOwner}
+        canAccessBatch={canAccessBatch}
+        canAccessBuyerApprovals={canAccessBuyerApprovals}
+        canAccessTracking={canAccessTracking}
+        onNavigateBatch={canAccessBatch ? onViewAllBatches : undefined}
+        onNavigateVerifikasi={
+          isOwner ? () => onNavigate?.("verifikasi") : undefined
+        }
+        onNavigateBuyerApprovals={
+          isOwner || canAccessBuyerApprovals
+            ? () => onNavigate?.("buyer-approvals")
+            : undefined
+        }
+        onNavigateTracking={
+          isOwner || canAccessTracking
+            ? () => onNavigate?.("tracking")
+            : undefined
+        }
+        onNavigateTax={isOwner ? () => onNavigate?.("tax") : undefined}
       />
 
-      {/* Main Grid: Posisi Asli Tetap Sama (Kolom Kiri 7 Kolom & Kolom Kanan 5 Kolom) */}
+      {/* Main Grid: Kolom Kiri (7) & Kolom Kanan (5) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4.5 items-start">
         {/* Kolom Kiri (7 Kolom) */}
         <div className="lg:col-span-7 space-y-4.5 flex flex-col">
           <RecentBatchesCard
             batches={recentBatches}
             totalBatchesMonth={totalBatchesMonth}
-            onViewAllBatches={onViewAllBatches}
+            onViewAllBatches={canAccessBatch ? onViewAllBatches : undefined}
           />
 
           <CountryDistributionCard
@@ -143,30 +218,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* Kolom Kanan (5 Kolom) */}
         <div className="lg:col-span-5 space-y-4.5 flex flex-col">
           <QuickActionsCard
+            isOwner={isOwner}
+            canCreateBatch={canCreateBatch}
+            canAccessBuyerApprovals={canAccessBuyerApprovals}
+            canAccessTracking={canAccessTracking}
             pendingVerificationCount={pendingVerificationBadge}
-            onCreateBatch={onCreateBatch}
-            onNavigateVerifikasi={() => onNavigate?.("verifikasi")}
-            onNavigateTracking={() => onNavigate?.("tracking")}
-            onNavigateTax={() => onNavigate?.("tax")}
-            onNavigateLaporan={() => onNavigate?.("reports")}
+            pendingBuyerApprovalCount={metricStats.pendingBuyerApprovals}
+            onCreateBatch={canCreateBatch ? onCreateBatch : undefined}
+            onNavigateVerifikasi={
+              isOwner ? () => onNavigate?.("verifikasi") : undefined
+            }
+            onNavigateBuyerApprovals={
+              isOwner || canAccessBuyerApprovals
+                ? () => onNavigate?.("buyer-approvals")
+                : undefined
+            }
+            onNavigateTracking={
+              isOwner || canAccessTracking
+                ? () => onNavigate?.("tracking")
+                : undefined
+            }
+            onNavigateTax={isOwner ? () => onNavigate?.("tax") : undefined}
+            onNavigateLaporan={
+              isOwner ? () => onNavigate?.("reports") : undefined
+            }
           />
 
-          <PaymentReviewCard
-            stats={paymentStats}
-            onNavigateVerifikasi={() => onNavigate?.("verifikasi")}
-          />
+          {isOwner && (
+            <PaymentReviewCard
+              stats={paymentStats}
+              onNavigateVerifikasi={() => onNavigate?.("verifikasi")}
+            />
+          )}
 
           <TeamActivityCard activities={teamActivities} />
         </div>
       </div>
 
-      {/* Modal Dialog: Update Kurs Harian */}
-      <UpdateKursModal
-        open={isUpdateModalOpen}
-        onOpenChange={setIsUpdateModalOpen}
-        currentRates={rates}
-        onSaveRates={handleSaveRates}
-      />
+      {/* Modal Dialog: Update Kurs Harian (Owner Only) */}
+      {isOwner && (
+        <UpdateKursModal
+          open={isUpdateModalOpen}
+          onOpenChange={setIsUpdateModalOpen}
+          currentRates={rates}
+          onSaveRates={handleSaveRates}
+        />
+      )}
     </div>
   );
 };

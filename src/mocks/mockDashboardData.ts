@@ -26,6 +26,8 @@ export const DEFAULT_METRIC_STATS: DashboardMetricStats = {
   pendingTaxAmount: "Rp 4.250.000",
   pendingTaxInvoicesCount: 8,
   taxPeriodCutoff: "30 Sep",
+  pendingBuyerApprovals: 0,
+  approvedBuyersCount: 0,
 };
 
 // Batch Terbaru mewakili 5 Negara PRD (CH, KR, JP, TH, INA) dengan struktur data asli

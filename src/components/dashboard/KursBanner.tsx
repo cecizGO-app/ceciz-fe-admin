@@ -5,11 +5,13 @@ import type { ExchangeRates } from "@/types/dashboard";
 
 interface KursBannerProps {
   rates: ExchangeRates;
+  canUpdateRates?: boolean;
   onOpenUpdateModal: () => void;
 }
 
 export const KursBanner: React.FC<KursBannerProps> = ({
   rates,
+  canUpdateRates = true,
   onOpenUpdateModal,
 }) => {
   return (
@@ -33,7 +35,7 @@ export const KursBanner: React.FC<KursBannerProps> = ({
             >
               CH · Yuan
             </Badge>
-            <span className="text-sm font-bold text-[#18181B]">
+            <span className="text-sm font-bold text-[#18181B] tabular-nums">
               Rp {rates.yuan}
             </span>
           </div>
@@ -46,7 +48,7 @@ export const KursBanner: React.FC<KursBannerProps> = ({
             >
               KR · Won
             </Badge>
-            <span className="text-sm font-bold text-[#18181B]">
+            <span className="text-sm font-bold text-[#18181B] tabular-nums">
               Rp {rates.won}
             </span>
           </div>
@@ -59,7 +61,7 @@ export const KursBanner: React.FC<KursBannerProps> = ({
             >
               TH · Baht
             </Badge>
-            <span className="text-sm font-bold text-[#18181B]">
+            <span className="text-sm font-bold text-[#18181B] tabular-nums">
               Rp {rates.baht}
             </span>
           </div>
@@ -72,20 +74,22 @@ export const KursBanner: React.FC<KursBannerProps> = ({
             >
               JP · Yen
             </Badge>
-            <span className="text-sm font-bold text-[#18181B]">
+            <span className="text-sm font-bold text-[#18181B] tabular-nums">
               Rp {rates.yen}
             </span>
           </div>
         </div>
 
-        {/* Sisi Kanan: Aksi Update Kurs (1 klik update sesuai PRD §5) */}
-        <button
-          type="button"
-          onClick={onOpenUpdateModal}
-          className="text-xs font-semibold text-[#EC4899] hover:text-[#DB2777] hover:underline cursor-pointer transition-colors self-start lg:self-auto shrink-0"
-        >
-          Update Kurs
-        </button>
+        {/* Sisi Kanan: Aksi Update Kurs (khusus Owner) */}
+        {canUpdateRates && (
+          <button
+            type="button"
+            onClick={onOpenUpdateModal}
+            className="text-xs font-semibold text-[#EC4899] hover:text-[#DB2777] hover:underline cursor-pointer transition-colors self-start lg:self-auto shrink-0"
+          >
+            Update Kurs
+          </button>
+        )}
       </div>
     </Card>
   );

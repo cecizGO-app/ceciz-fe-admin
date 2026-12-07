@@ -15,6 +15,7 @@ import type { PaymentItem } from "@/types/verification";
 interface VerificationTableProps {
   items: PaymentItem[];
   selectedIds: string[];
+  showSelection?: boolean;
   onToggleSelectRow: (id: string) => void;
   onToggleSelectAll: () => void;
   onViewProof: (item: PaymentItem) => void;
@@ -44,6 +45,7 @@ const METHOD_DOTS: Record<string, string> = {
 export const VerificationTable: React.FC<VerificationTableProps> = ({
   items,
   selectedIds,
+  showSelection = true,
   onToggleSelectRow,
   onToggleSelectAll,
   onViewProof,
@@ -55,10 +57,13 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
   totalFilteredCount,
   pageSize,
 }) => {
+  const selectableItems = items.filter((item) => item.status === "PENDING");
   const allSelected =
-    items.length > 0 && items.every((item) => selectedIds.includes(item.id));
+    selectableItems.length > 0 &&
+    selectableItems.every((item) => selectedIds.includes(item.id));
   const someSelected =
-    items.some((item) => selectedIds.includes(item.id)) && !allSelected;
+    selectableItems.some((item) => selectedIds.includes(item.id)) &&
+    !allSelected;
 
   const startIndex =
     totalFilteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
@@ -70,44 +75,53 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
         <Table>
           <TableHeader>
             <TableRow className="border-b border-[#FCE7F3] bg-[#FFF5FA]/60 hover:bg-[#FFF5FA]/60">
-              <TableHead className="w-12 px-4 py-3.5 text-center">
-                <Checkbox
-                  checked={
-                    allSelected ? true : someSelected ? "indeterminate" : false
-                  }
-                  onCheckedChange={onToggleSelectAll}
-                  aria-label="Pilih semua baris"
-                />
+              {showSelection && (
+                <TableHead className="w-12 pl-5 pr-3 py-3.5 text-center">
+                  <Checkbox
+                    checked={
+                      allSelected
+                        ? true
+                        : someSelected
+                          ? "indeterminate"
+                          : false
+                    }
+                    onCheckedChange={onToggleSelectAll}
+                    disabled={selectableItems.length === 0}
+                    aria-label="Pilih semua baris"
+                  />
+                </TableHead>
+              )}
+              <TableHead
+                className={`${showSelection ? "px-4" : "pl-5 pr-4"} py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[160px]`}
+              >
+                BUYER
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[160px]">
-                Buyer
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[90px]">
+                BATCH
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[85px]">
-                Batch
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[125px]">
+                NOMINAL
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[120px]">
-                Nominal
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[105px]">
+                METODE
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[100px]">
-                Metode
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[85px]">
+                SUMBER
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[85px]">
-                Sumber
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[160px]">
+                KETERANGAN
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[160px]">
-                Keterangan
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[115px]">
+                WAKTU UPLOAD
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[120px]">
-                Waktu Upload
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[115px]">
+                BUKTI BAYAR
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[110px]">
-                Bukti Bayar
+              <TableHead className="px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[100px]">
+                STATUS
               </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase min-w-[100px]">
-                Status
-              </TableHead>
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase text-center min-w-[90px]">
-                Aksi
+              <TableHead className="pl-4 pr-5 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase text-center min-w-[96px]">
+                AKSI
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -116,7 +130,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
             {items.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={11}
+                  colSpan={showSelection ? 11 : 10}
                   className="py-12 text-center text-xs text-[#71717A]"
                 >
                   Tidak ada data pembayaran yang sesuai dengan filter.
@@ -124,23 +138,29 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
               </TableRow>
             ) : (
               items.map((item) => {
-                const isSelected = selectedIds.includes(item.id);
+                const isSelected =
+                  showSelection && selectedIds.includes(item.id);
 
                 return (
                   <TableRow
                     key={item.id}
-                    className={`border-b border-[#FCE7F3]/70 transition-colors ${
+                    className={`border-b border-[#FCE7F3]/70 last:border-b-0 transition-colors ${
                       isSelected ? "bg-[#FFF5FA]/60" : "hover:bg-[#FFF5FA]/30"
                     }`}
                   >
-                    <TableCell className="px-4 py-3.5 text-center">
-                      <Checkbox
-                        checked={isSelected}
-                        onCheckedChange={() => onToggleSelectRow(item.id)}
-                      />
-                    </TableCell>
+                    {showSelection && (
+                      <TableCell className="pl-5 pr-3 py-3.5 text-center">
+                        <Checkbox
+                          checked={isSelected}
+                          disabled={item.status !== "PENDING"}
+                          onCheckedChange={() => onToggleSelectRow(item.id)}
+                        />
+                      </TableCell>
+                    )}
 
-                    <TableCell className="py-3.5">
+                    <TableCell
+                      className={`${showSelection ? "px-4" : "pl-5 pr-4"} py-3.5`}
+                    >
                       <div className="font-bold text-xs text-[#18181B] leading-tight">
                         {item.buyerName}
                       </div>
@@ -149,24 +169,24 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-[#FBCFE8] bg-[#FFF5FA] text-[#EC4899] font-bold text-[11px]">
                         {item.batchCode}
                       </span>
                     </TableCell>
 
-                    <TableCell className="py-3.5 whitespace-nowrap">
-                      <div className="font-bold text-xs text-[#18181B] whitespace-nowrap">
+                    <TableCell className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="font-bold text-xs text-[#18181B] whitespace-nowrap tabular-nums">
                         Rp {formatRupiah(item.nominal)}
                       </div>
                       {item.denda && item.denda > 0 ? (
-                        <div className="inline-block mt-0.5 px-1.5 py-0.2 text-[10px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded whitespace-nowrap">
+                        <div className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded whitespace-nowrap tabular-nums">
                           + Denda Rp {formatRupiah(item.denda)}
                         </div>
                       ) : null}
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-4 py-3.5">
                       <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#18181B]">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
@@ -178,7 +198,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                     </TableCell>
 
                     {/* Sumber Column */}
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-4 py-3.5">
                       {item.source === "Admin" ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF5FA] border border-[#FBCFE8] text-[#EC4899]">
                           Admin
@@ -191,7 +211,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                     </TableCell>
 
                     {/* Keterangan Column */}
-                    <TableCell className="py-3.5 max-w-[170px]">
+                    <TableCell className="px-4 py-3.5 max-w-[180px]">
                       <div
                         className="text-xs text-[#18181B] truncate font-normal"
                         title={item.keterangan || "-"}
@@ -208,11 +228,11 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                       )}
                     </TableCell>
 
-                    <TableCell className="py-3.5 text-xs text-[#18181B] whitespace-nowrap">
+                    <TableCell className="px-4 py-3.5 text-xs text-[#18181B] whitespace-nowrap tabular-nums">
                       {item.uploadTime}
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-4 py-3.5">
                       <button
                         type="button"
                         onClick={() => onViewProof(item)}
@@ -238,7 +258,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                       </button>
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-4 py-3.5">
                       {item.status === "PENDING" && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50/70 border border-amber-200/60 px-2 py-0.5 rounded-full">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
@@ -259,7 +279,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
                       )}
                     </TableCell>
 
-                    <TableCell className="py-3.5 text-center">
+                    <TableCell className="pl-4 pr-5 py-3.5 text-center">
                       {item.status === "PENDING" ? (
                         <div className="flex items-center justify-center gap-1.5">
                           <button
@@ -299,6 +319,7 @@ export const VerificationTable: React.FC<VerificationTableProps> = ({
         startIndex={startIndex}
         endIndex={endIndex}
         totalCount={totalFilteredCount}
+        itemLabel="pembayaran"
         onPageChange={onPageChange}
       />
     </div>

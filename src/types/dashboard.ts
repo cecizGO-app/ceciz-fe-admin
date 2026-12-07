@@ -20,7 +20,7 @@ export interface RecentBatch {
   date: string;
   buyerCount: number;
   totalAmount: string;
-  status: "Open" | "Closed";
+  status: "Open" | "Closed" | "Archived";
 }
 
 export interface CountryDistribution {
@@ -55,4 +55,6 @@ export interface DashboardMetricStats {
   pendingTaxAmount: string;
   pendingTaxInvoicesCount: number;
   taxPeriodCutoff: string;
+  pendingBuyerApprovals: number;
+  approvedBuyersCount: number;
 }

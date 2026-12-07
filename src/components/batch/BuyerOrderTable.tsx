@@ -264,11 +264,35 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                     <label className="block text-[11px] font-medium text-[#71717A] mb-1">
                       Fee Nyelem
                     </label>
-                    <div className="h-11 px-3 rounded-[12px] bg-white border border-[#FCE7F3] flex items-center text-xs font-semibold text-[#71717A]">
-                      {isJapan
-                        ? "Total Batch"
-                        : `Rp ${(row.feeNyelem ?? feeNyelemBatch).toLocaleString("id-ID")}`}
-                    </div>
+                    {isJapan || isIndonesia ? (
+                      <div className="h-11 px-3 rounded-[12px] bg-white border border-[#FCE7F3] flex items-center text-xs font-semibold text-[#71717A]">
+                        Total Batch
+                      </div>
+                    ) : (
+                      <div className="relative flex items-center">
+                        <span className="absolute left-3 text-[11px] font-semibold text-[#A1A1AA] pointer-events-none">
+                          Rp
+                        </span>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="500"
+                          value={
+                            row.feeNyelem !== undefined
+                              ? row.feeNyelem
+                              : feeNyelemBatch
+                          }
+                          onChange={(e) =>
+                            onUpdateRow(
+                              row.id,
+                              "feeNyelem",
+                              Math.max(0, Number(e.target.value) || 0),
+                            )
+                          }
+                          className="pl-9 border-[#FCE7F3] hover:border-[#FBCFE8] font-semibold tabular-nums"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -334,36 +358,36 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
           <div className="rounded-[16px] border border-[#FCE7F3] overflow-hidden bg-white">
             <Table className="min-w-[840px]">
               <TableHeader>
-                <TableRow className="bg-[#FFF5FA] border-b border-[#FCE7F3] hover:bg-[#FFF5FA]">
-                  <TableHead className="w-12 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                <TableRow className="bg-[#FFF5FA]/60 border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/60">
+                  <TableHead className="w-12 pl-5 pr-3 py-3.5 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     NO
                   </TableHead>
-                  <TableHead className="min-w-[190px] text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="min-w-[190px] px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     NAMA BUYER (AKUN)
                   </TableHead>
-                  <TableHead className="min-w-[170px] text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="min-w-[170px] px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     DETAIL BARANG
                   </TableHead>
-                  <TableHead className="w-20 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="w-20 px-4 py-3.5 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     PCS
                   </TableHead>
-                  <TableHead className="w-36 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="w-36 px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     HARGA ASLI {isKorea && "(WON/10K)"}
                   </TableHead>
-                  {!isJapan && (
-                    <TableHead className="w-28 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  {!isJapan && !isIndonesia && (
+                    <TableHead className="w-36 px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                       FEE NYELEM
                     </TableHead>
                   )}
                   {isJapan && (
-                    <TableHead className="w-44 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                    <TableHead className="w-44 px-4 py-3.5 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                       HARGA JUAL (IDR)
                     </TableHead>
                   )}
-                  <TableHead className="w-36 text-right text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="w-36 px-4 py-3.5 text-right text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     {isJapan ? "TAGIHAN BUYER" : "HARGA BERSIH (IDR)"}
                   </TableHead>
-                  <TableHead className="w-14 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  <TableHead className="w-14 pl-4 pr-5 py-3.5 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                     AKSI
                   </TableHead>
                 </TableRow>
@@ -385,14 +409,14 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                   return (
                     <TableRow
                       key={row.id}
-                      className="hover:bg-[#FFF5FA]/30 transition-colors border-b border-[#FCE7F3]"
+                      className="hover:bg-[#FFF5FA]/30 transition-colors border-b border-[#FCE7F3]/70 last:border-b-0"
                     >
-                      <TableCell className="text-center font-medium text-[#71717A]">
+                      <TableCell className="pl-5 pr-3 py-3 text-center font-medium text-[#71717A] tabular-nums">
                         {idx + 1}
                       </TableCell>
 
                       {/* Buyer Select */}
-                      <TableCell>
+                      <TableCell className="px-4 py-3">
                         <Select
                           value={row.buyerId}
                           onValueChange={(val) =>
@@ -423,7 +447,7 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                       </TableCell>
 
                       {/* Item / Varian */}
-                      <TableCell>
+                      <TableCell className="px-4 py-3">
                         <Input
                           size="sm"
                           type="text"
@@ -437,14 +461,14 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                       </TableCell>
 
                       {/* Pcs = Konstan 1 */}
-                      <TableCell className="text-center">
+                      <TableCell className="px-4 py-3 text-center">
                         <span className="inline-block px-2.5 py-1 rounded-[6px] bg-zinc-100 border border-zinc-200 text-xs font-bold text-zinc-700">
                           1 pc
                         </span>
                       </TableCell>
 
                       {/* Harga Asli Valas */}
-                      <TableCell>
+                      <TableCell className="px-4 py-3">
                         <div className="relative flex items-center">
                           <Input
                             size="sm"
@@ -455,7 +479,7 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                               handleHargaInputChange(row.id, e.target.value)
                             }
                             onBlur={() => handleHargaInputBlur(row.id)}
-                            className="pr-11 font-semibold border-[#FCE7F3] hover:border-[#FBCFE8]"
+                            className="pr-11 font-semibold tabular-nums border-[#FCE7F3] hover:border-[#FBCFE8]"
                             placeholder={isKorea ? "0.5" : "0"}
                           />
                           <span className="absolute right-3 text-[11px] font-semibold text-[#A1A1AA] pointer-events-none">
@@ -464,21 +488,39 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                         </div>
                       </TableCell>
 
-                      {/* Fee Nyelem per Row (CH, TH, KR, INA) */}
-                      {!isJapan && (
-                        <TableCell className="text-center">
-                          <span className="text-xs font-semibold text-[#71717A] bg-[#FFF5FA] px-2 py-1 rounded border border-[#FBCFE8]">
-                            Rp{" "}
-                            {(row.feeNyelem ?? feeNyelemBatch).toLocaleString(
-                              "id-ID",
-                            )}
-                          </span>
+                      {/* Fee Nyelem Editable per Row (CH, TH, KR) */}
+                      {!isJapan && !isIndonesia && (
+                        <TableCell className="px-4 py-3">
+                          <div className="relative flex items-center">
+                            <span className="absolute left-3 text-[11px] font-semibold text-[#A1A1AA] pointer-events-none">
+                              Rp
+                            </span>
+                            <Input
+                              size="sm"
+                              type="number"
+                              min="0"
+                              step="500"
+                              value={
+                                row.feeNyelem !== undefined
+                                  ? row.feeNyelem
+                                  : feeNyelemBatch
+                              }
+                              onChange={(e) =>
+                                onUpdateRow(
+                                  row.id,
+                                  "feeNyelem",
+                                  Math.max(0, Number(e.target.value) || 0),
+                                )
+                              }
+                              className="pl-9 font-semibold tabular-nums border-[#FCE7F3] hover:border-[#FBCFE8]"
+                            />
+                          </div>
                         </TableCell>
                       )}
 
                       {/* Khusus JP: Harga Jual Manual Input */}
                       {isJapan && (
-                        <TableCell>
+                        <TableCell className="px-4 py-3">
                           <div className="relative flex items-center">
                             <span className="absolute left-3 text-[11px] font-semibold text-[#A1A1AA] pointer-events-none">
                               Rp
@@ -497,14 +539,14 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                                   Math.max(0, Number(e.target.value) || 0),
                                 )
                               }
-                              className="pl-9 font-semibold border-[#FCE7F3] hover:border-[#FBCFE8]"
+                              className="pl-9 font-semibold tabular-nums border-[#FCE7F3] hover:border-[#FBCFE8]"
                             />
                           </div>
                         </TableCell>
                       )}
 
                       {/* Computed Total IDR / Tagihan */}
-                      <TableCell className="text-right">
+                      <TableCell className="px-4 py-3 text-right tabular-nums">
                         {isJapan ? (
                           row.hargaJualPerBuyer && row.hargaJualPerBuyer > 0 ? (
                             <span className="font-bold text-[13px] text-[#18181B]">
@@ -523,7 +565,7 @@ export const BuyerOrderTable: React.FC<BuyerOrderTableProps> = ({
                       </TableCell>
 
                       {/* Delete Action */}
-                      <TableCell className="text-center">
+                      <TableCell className="pl-4 pr-5 py-3 text-center">
                         <Button
                           type="button"
                           variant="ghost"

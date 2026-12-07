@@ -4,13 +4,13 @@ import { calculateFeeRekap, type FeeRekapTier } from "./fee-rekap";
 export interface BatchPreviewInput {
   countryCode: CountryCode;
   orderRows: OrderRow[];
-  kursRate: number; // Rate Buyer
-  rateSeller?: number; // Rate Seller (kurs transfer ke seller/WH)
+  kursRate: number; // Rate Buyer (rate_harian)
+  rateSeller?: number; // Rate Seller (kurs aktual transfer ke seller/WH)
   shippingWHForeign: number;
   feeWarehouse: number;
   feeProxy: number;
   feeGO: number;
-  feeNyelem: number; // For CH/TH/KR: per pc (default 2000). For JP: total batch. For INA: fee adm nyelem.
+  feeNyelem: number; // CH/TH/KR: default per pc. JP: nominal total batch. INA: nominal total batch (tiered).
   hargaCOShopeeSeller?: number; // Khusus INA
   feeRekapTiers?: FeeRekapTier[];
 }
@@ -22,7 +22,7 @@ export interface BatchPreviewResult {
 }
 
 /**
- * Calculation Engine: 5 Negara Real-time Preview (PRD B v1.4 §4 & §7)
+ * Calculation Engine: 5 Negara Real-time Preview (CH, TH, KR, JP, INA)
  * Pure TypeScript functions untuk preview reaktif (< 1 detik).
  */
 export function calculateBatchPreview(
@@ -45,15 +45,16 @@ export function calculateBatchPreview(
   const isJapan = countryCode === "JP";
   const isKorea = countryCode === "KR";
   const isIndonesia = countryCode === "INA";
-  const effectiveRateSeller = rateSeller && rateSeller > 0 ? rateSeller : kursRate;
+  const effectiveRateSeller =
+    rateSeller && rateSeller > 0 ? rateSeller : kursRate;
 
-  // Pcs = konstan 1 per row (sesuai spek)
+  // Pcs = konstan 1 per row
   const totalQty = orderRows.reduce((sum, r) => sum + (Number(r.qty) || 1), 0);
-  const uniqueBuyers = new Set(orderRows.map((r) => r.buyerId)).size;
+  const uniqueBuyers = new Set(
+    orderRows.map((r) => r.buyerId).filter((id) => Boolean(id && id.trim())),
+  ).size;
 
-  // 1. Total Harga Asli Valas
-  // Untuk KR: Input harga Won dibagi 10.000 (misal input 0.2 = 2.000 won)
-  // Untuk INA: Tidak ada valas, nominal dalam IDR
+  // 1. Total Harga Asli Valas (KR: input Won/10.000; INA: IDR)
   const totalHargaAsliValas = orderRows.reduce((sum, r) => {
     const qty = Number(r.qty) || 1;
     const harga = Number(r.hargaAsli) || 0;
@@ -61,9 +62,12 @@ export function calculateBatchPreview(
   }, 0);
 
   // 2. Fee Rekap Tiered (berdasarkan total pcs dalam batch + tier dari Settings)
-  const { fee: feeRekap, tierLabel } = calculateFeeRekap(totalQty, feeRekapTiers);
+  const { fee: feeRekap, tierLabel } = calculateFeeRekap(
+    totalQty,
+    feeRekapTiers,
+  );
 
-  // 3. Konversi ke IDR & Shipping Luar Negeri
+  // 3. Konversi ke IDR & Overhead per negara
   let konversiIDR = 0;
   let shippingLuarNegeriIDR = 0;
   let feeWHProxyTotal = 0;
@@ -73,11 +77,13 @@ export function calculateBatchPreview(
   let totalTagihanBuyer = 0;
   let selisihHarga = 0;
   let estimasiLabaBersih = 0;
+  let sharedOverheadPerPc = 0;
   let overheadPerPc = 0;
   let totalPendapatanINA: number | undefined;
 
   const jpHargaJualTotal = orderRows.reduce(
-    (sum, r) => sum + (Number(r.qty) || 1) * (Number(r.hargaJualPerBuyer) || 0),
+    (sum, r) =>
+      sum + (Number(r.qty) || 1) * (Number(r.hargaJualPerBuyer) || 0),
     0,
   );
   const allJpHargaJualFilled =
@@ -87,115 +93,124 @@ export function calculateBatchPreview(
     (r) => !(Number(r.hargaJualPerBuyer) > 0),
   ).length;
 
+  const defaultFeeNyelemVal = Number(feeNyelem) || 0;
+
   if (isIndonesia) {
-    // INA (PRD §7.4 & detailing-logic.pdf hal. 3, 8, 10):
-    // Tanpa kurs valas, tanpa shipping WH luar negeri.
-    // Fee Nyelem INA mengikuti tabel tiered 13 tingkat yang sama dengan Fee Rekap (nominal per batch, editable).
+    // INA: Tanpa kurs valas, tanpa shipping WH luar negeri, tanpa fee WH luar.
     konversiIDR = totalHargaAsliValas;
     shippingLuarNegeriIDR = 0;
     const feePackingSeller = Number(feeProxy) || 0;
     feeWHProxyTotal = feePackingSeller;
-    const effectiveFeeGO = Number(feeGO) || totalQty * 2000;
-    feeKeseluruhan = effectiveFeeGO + feeRekap;
-    feeNyelemTotal = Number(feeNyelem) > 0 ? Number(feeNyelem) : feeRekap;
+    const effectiveFeeGO = Number(feeGO) > 0 ? Number(feeGO) : totalQty * 2000;
+    feeKeseluruhan = effectiveFeeGO + feeRekap + feePackingSeller;
+    feeNyelemTotal = defaultFeeNyelemVal > 0 ? defaultFeeNyelemVal : feeRekap;
 
-    // Total Pendapatan (Harga dari Cust) = SUM Harga Rupiah + SUM Fee GO
+    // Harga dari Cust = SUM(harga_asli) + SUM(fee_go)
     totalPendapatanINA = totalHargaAsliValas + effectiveFeeGO;
-    // Subtotal TF Seller = SUM Harga Rupiah + Harga CO Shopee dari seller + Fee Packing dari seller
+    // Harga TF Seller = SUM(harga_asli) + harga_co_shopee_dari_seller + fee_packing_seller
     subtotalTfSeller =
-      totalHargaAsliValas + Number(hargaCOShopeeSeller || 0) + feePackingSeller;
+      totalHargaAsliValas +
+      (Number(hargaCOShopeeSeller) || 0) +
+      feePackingSeller;
     totalTagihanBuyer = totalPendapatanINA;
-    // Selisih = Total Pendapatan - Subtotal TF Seller
     selisihHarga = totalPendapatanINA - subtotalTfSeller;
-    // Laba Bersih = Selisih - fee adm nyelem - fee adm rekap
     estimasiLabaBersih = selisihHarga - feeNyelemTotal - feeRekap;
 
-    overheadPerPc = totalQty > 0 ? effectiveFeeGO / totalQty : 0;
+    sharedOverheadPerPc = totalQty > 0 ? effectiveFeeGO / totalQty : 0;
+    overheadPerPc = sharedOverheadPerPc;
   } else if (isKorea) {
-    // KR: Harga asli & shiploc dikalikan 10.000 sebelum dikalikan rate harian
+    // KR: Harga asli & shiploc dikalikan 10.000 sebelum dikalikan rate
     konversiIDR = totalHargaAsliValas * 10000 * kursRate;
     shippingLuarNegeriIDR = (Number(shippingWHForeign) || 0) * 10000 * kursRate;
     feeWHProxyTotal = (Number(feeWarehouse) || 0) + (Number(feeProxy) || 0);
     feeKeseluruhan = feeWHProxyTotal + (Number(feeGO) || 0) + feeRekap;
-    const feeNyelemPerPc = Number(feeNyelem) || 0;
-    feeNyelemTotal = feeNyelemPerPc * totalQty;
 
-    // Subtotal TF Seller = ((Harga + shiploc) * rateSeller + fee wh + fee co/tf)
+    // Mendukung fee nyelem editable per baris
+    feeNyelemTotal = orderRows.reduce((sum, r) => {
+      const rowFee =
+        r.feeNyelem !== undefined && r.feeNyelem !== null
+          ? Number(r.feeNyelem)
+          : defaultFeeNyelemVal;
+      return sum + (Number.isFinite(rowFee) ? rowFee : 0) * (Number(r.qty) || 1);
+    }, 0);
+
     subtotalTfSeller =
       (totalHargaAsliValas + (Number(shippingWHForeign) || 0)) *
         10000 *
         effectiveRateSeller +
       feeWHProxyTotal;
 
-    // Overhead per PC (termasuk ongkir, fee keseluruhan, dan fee nyelem)
-    overheadPerPc =
-      totalQty > 0
-        ? (shippingLuarNegeriIDR + feeKeseluruhan) / totalQty + feeNyelemPerPc
-        : 0;
+    sharedOverheadPerPc =
+      totalQty > 0 ? (shippingLuarNegeriIDR + feeKeseluruhan) / totalQty : 0;
+    overheadPerPc = sharedOverheadPerPc + defaultFeeNyelemVal;
 
-    // Total Tagihan Buyer = konversiIDR + shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal
     totalTagihanBuyer =
       konversiIDR + shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal;
-
-    // Selisih = Harga Total - Subtotal TF Seller
     selisihHarga = totalTagihanBuyer - subtotalTfSeller;
-    // Estimasi Laba Bersih = Selisih - fee nyelem - fee rekap (termasuk margin kurs)
     estimasiLabaBersih = selisihHarga - feeNyelemTotal - feeRekap;
   } else if (isJapan) {
-    // JP: Konversi standar, fee nyelem nominal total batch
+    // JP: Harga Total memakai rate_harian (kursRate), fee nyelem nominal total batch
     konversiIDR = totalHargaAsliValas * kursRate;
     shippingLuarNegeriIDR = (Number(shippingWHForeign) || 0) * kursRate;
     feeWHProxyTotal = (Number(feeWarehouse) || 0) + (Number(feeProxy) || 0);
     feeKeseluruhan = feeWHProxyTotal + (Number(feeGO) || 0) + feeRekap;
-    feeNyelemTotal = Number(feeNyelem) || 0; // Nominal total batch
+    feeNyelemTotal = defaultFeeNyelemVal; // Nominal total batch
 
-    // Subtotal TF Seller = ((Total Yen + shiploc) * rateSeller + fee wh + fee co/tf)
+    // Harga TF Seller memakai rate_seller
     subtotalTfSeller =
-      (totalHargaAsliValas + (Number(shippingWHForeign) || 0)) * effectiveRateSeller +
+      (totalHargaAsliValas + (Number(shippingWHForeign) || 0)) *
+        effectiveRateSeller +
       feeWHProxyTotal;
 
-    const hargaBersihBatch =
-      subtotalTfSeller + feeNyelemTotal + (Number(feeGO) || 0) + feeRekap;
+    // Harga Total JP (rate_harian) = konversiIDR + shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal
+    const hargaTotalJpComputed =
+      konversiIDR + shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal;
 
-    overheadPerPc =
-      totalQty > 0 ? (shippingLuarNegeriIDR + feeKeseluruhan) / totalQty : 0;
+    sharedOverheadPerPc =
+      totalQty > 0
+        ? (shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal) / totalQty
+        : 0;
+    overheadPerPc = sharedOverheadPerPc;
 
     if (jpHargaJualTotal > 0) {
       totalTagihanBuyer = jpHargaJualTotal;
       selisihHarga = jpHargaJualTotal - subtotalTfSeller;
       estimasiLabaBersih = selisihHarga - feeNyelemTotal - feeRekap;
     } else {
-      totalTagihanBuyer = hargaBersihBatch;
-      selisihHarga = hargaBersihBatch - subtotalTfSeller;
+      totalTagihanBuyer = hargaTotalJpComputed;
+      selisihHarga = hargaTotalJpComputed - subtotalTfSeller;
       estimasiLabaBersih = selisihHarga - feeNyelemTotal - feeRekap;
     }
   } else {
-    // CH & TH: Konversi standar
+    // CH & TH: Konversi standar + fee nyelem editable per baris
     konversiIDR = totalHargaAsliValas * kursRate;
     shippingLuarNegeriIDR = (Number(shippingWHForeign) || 0) * kursRate;
     feeWHProxyTotal = (Number(feeWarehouse) || 0) + (Number(feeProxy) || 0);
     feeKeseluruhan = feeWHProxyTotal + (Number(feeGO) || 0) + feeRekap;
-    const feeNyelemPerPc = Number(feeNyelem) || 0;
-    feeNyelemTotal = feeNyelemPerPc * totalQty;
 
-    // Subtotal TF Seller = ((Harga + shiploc) * rateSeller + fee wh + fee co/tf)
+    feeNyelemTotal = orderRows.reduce((sum, r) => {
+      const rowFee =
+        r.feeNyelem !== undefined && r.feeNyelem !== null
+          ? Number(r.feeNyelem)
+          : defaultFeeNyelemVal;
+      return sum + (Number.isFinite(rowFee) ? rowFee : 0) * (Number(r.qty) || 1);
+    }, 0);
+
     subtotalTfSeller =
-      (totalHargaAsliValas + (Number(shippingWHForeign) || 0)) * effectiveRateSeller +
+      (totalHargaAsliValas + (Number(shippingWHForeign) || 0)) *
+        effectiveRateSeller +
       feeWHProxyTotal;
 
-    overheadPerPc =
-      totalQty > 0
-        ? (shippingLuarNegeriIDR + feeKeseluruhan) / totalQty + feeNyelemPerPc
-        : 0;
+    sharedOverheadPerPc =
+      totalQty > 0 ? (shippingLuarNegeriIDR + feeKeseluruhan) / totalQty : 0;
+    overheadPerPc = sharedOverheadPerPc + defaultFeeNyelemVal;
 
     totalTagihanBuyer =
       konversiIDR + shippingLuarNegeriIDR + feeKeseluruhan + feeNyelemTotal;
-
     selisihHarga = totalTagihanBuyer - subtotalTfSeller;
     estimasiLabaBersih = selisihHarga - feeNyelemTotal - feeRekap;
   }
 
-  // Total Modal Batch
   const totalModalBatch = konversiIDR + shippingLuarNegeriIDR + feeWHProxyTotal;
 
   // 4. Hitung harga bersih per row untuk tabel pesanan
@@ -203,25 +218,32 @@ export function calculateBatchPreview(
     let rowHargaBersih = 0;
     const rawHarga = Number(row.hargaAsli) || 0;
     const rowQty = Number(row.qty) || 1;
+    const rowFeeNyelem =
+      isJapan || isIndonesia
+        ? 0
+        : row.feeNyelem !== undefined && row.feeNyelem !== null
+          ? Number(row.feeNyelem) || 0
+          : defaultFeeNyelemVal;
 
     if (isIndonesia) {
-      rowHargaBersih = rawHarga + overheadPerPc;
+      rowHargaBersih = rawHarga + sharedOverheadPerPc;
     } else if (isKorea) {
-      rowHargaBersih = rawHarga * 10000 * kursRate + overheadPerPc;
+      rowHargaBersih =
+        rawHarga * 10000 * kursRate + sharedOverheadPerPc + rowFeeNyelem;
     } else if (isJapan) {
       rowHargaBersih =
         row.hargaJualPerBuyer && row.hargaJualPerBuyer > 0
           ? row.hargaJualPerBuyer
-          : rawHarga * kursRate + overheadPerPc;
+          : rawHarga * kursRate + sharedOverheadPerPc;
     } else {
       // CH & TH
-      rowHargaBersih = rawHarga * kursRate + overheadPerPc;
+      rowHargaBersih = rawHarga * kursRate + sharedOverheadPerPc + rowFeeNyelem;
     }
 
     return {
       ...row,
       qty: rowQty,
-      feeNyelem: isJapan ? 0 : Number(feeNyelem) || 0,
+      feeNyelem: rowFeeNyelem,
       hargaBersih: Math.round(rowHargaBersih),
     };
   });
@@ -233,7 +255,11 @@ export function calculateBatchPreview(
     konversiIDR,
     shippingLuarNegeriIDR,
     feeWHProxyTotal,
-    feeGO,
+    feeGO: isIndonesia
+      ? Number(feeGO) > 0
+        ? Number(feeGO)
+        : totalQty * 2000
+      : feeGO,
     feeRekap,
     feeKeseluruhan,
     feeNyelemTotal,

@@ -244,10 +244,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span className="truncate">{item.label}</span>
                     </div>
 
-                    {/* Optional Badge: hanya muncul jika ada notif baru > 0 */}
+                    {/* Optional Badge: hanya muncul jika ada item pending / butuh aksi > 0 */}
                     {showBadge && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FCE7F3] text-[#DC2626] shrink-0">
-                        {badgeCount}
+                      <span
+                        className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[11px] font-bold tabular-nums bg-[#FCE7F3] text-[#DC2626] shrink-0"
+                        aria-label={`${badgeCount} menunggu tindakan`}
+                      >
+                        {typeof badgeCount === "number" && badgeCount > 99
+                          ? "99+"
+                          : badgeCount}
                       </span>
                     )}
                   </Button>

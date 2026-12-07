@@ -11,7 +11,7 @@ import {
   type BackendCountryCode,
 } from "@/services/batch.service";
 import type { InternalCalculationSavePayload } from "@/components/batch/InternalCalculationModal";
-import { INITIAL_BATCHES } from "@/mocks/mockBatchData";
+import { useNotificationStore } from "@/stores/useNotificationStore";
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
@@ -19,7 +19,7 @@ function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
-export function useBatchDashboard() {
+export function useBatchDashboard(isOwner = true) {
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [backendStats, setBackendStats] = useState<{
     activeBatches: number;
@@ -81,18 +81,22 @@ export function useBatchDashboard() {
 
       if (statsRes.status === "fulfilled") {
         setBackendStats(statsRes.value);
+        if (isOwner) {
+          useNotificationStore
+            .getState()
+            .setBadge("batch", statsRes.value.waitingCalculation ?? 0);
+        }
       }
     } catch (err: unknown) {
       console.error("Gagal memuat batch:", err);
       const msg =
         err instanceof Error ? err.message : "Gagal memuat daftar batch.";
       setFetchError(msg);
-      // Fallback ke data mock awal jika belum ada data agar dashboard tidak kosong total
-      setBatches((prev) => (prev.length === 0 ? INITIAL_BATCHES : prev));
+      setBatches([]);
     } finally {
       setIsLoading(false);
     }
-  }, [countryFilter, statusFilter]);
+  }, [countryFilter, statusFilter, isOwner]);
 
   useEffect(() => {
     loadBatches();

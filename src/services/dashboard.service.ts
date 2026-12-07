@@ -8,6 +8,7 @@ import { getPaymentStatsApi } from "./payment.service";
 import { getTrackingStatsApi } from "./tracking.service";
 import { getTaxStatsApi } from "./tax.service";
 import { getAdminInvoiceStatsApi } from "./invoice.service";
+import { getBuyerApprovalStatsApi } from "./buyer-approval.service";
 import type {
   DashboardMetricStats,
   RecentBatch,
@@ -17,18 +18,48 @@ import type {
   CountryCode,
   TeamActivityItem,
 } from "@/types/dashboard";
-import {
-  DEFAULT_RATES,
-  DEFAULT_METRIC_STATS,
-  DEFAULT_RECENT_BATCHES,
-  DEFAULT_COUNTRY_DISTRIBUTIONS,
-  DEFAULT_PAYMENT_STATS,
-  DEFAULT_TEAM_ACTIVITIES,
-} from "@/mocks/mockDashboardData";
 
 const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
+
+export const EMPTY_METRIC_STATS: DashboardMetricStats = {
+  activeBatches: 0,
+  activeBatchesDiff: "0 aktif",
+  pendingVerifications: 0,
+  pendingVerificationsDiff: "+0 hari ini",
+  overduePenaltyBuyers: 0,
+  activeTrackingPackages: 0,
+  arrivedWarehousePackages: 0,
+  pendingTaxAmount: "Rp 0",
+  pendingTaxInvoicesCount: 0,
+  taxPeriodCutoff: "-",
+  pendingBuyerApprovals: 0,
+  approvedBuyersCount: 0,
+};
+
+export const EMPTY_PAYMENT_STATS: PaymentReviewStats = {
+  pending: 0,
+  approved: 0,
+  rejected: 0,
+  total: 0,
+};
+
+export const EMPTY_RATES: ExchangeRates = {
+  yuan: "-",
+  won: "-",
+  baht: "-",
+  yen: "-",
+  checkedTime: "-",
+};
+
+export const EMPTY_COUNTRY_DISTRIBUTIONS: CountryDistribution[] = [
+  { code: "CH", name: "China", count: 0, percentage: 0 },
+  { code: "KR", name: "Korea", count: 0, percentage: 0 },
+  { code: "JP", name: "Jepang", count: 0, percentage: 0 },
+  { code: "TH", name: "Thailand", count: 0, percentage: 0 },
+  { code: "INA", name: "Indonesia", count: 0, percentage: 0 },
+];
 
 function formatRelativeTimeId(dateVal?: unknown): string {
   if (!dateVal) return "";
@@ -45,7 +76,9 @@ function formatRelativeTimeId(dateVal?: unknown): string {
   return d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 }
 
-function resolveActivityIconType(raw: Record<string, unknown>): TeamActivityItem["iconType"] {
+function resolveActivityIconType(
+  raw: Record<string, unknown>,
+): TeamActivityItem["iconType"] {
   const rawIcon = String(raw.iconType ?? raw.icon ?? "").toLowerCase();
   if (
     rawIcon === "check" ||
@@ -56,7 +89,8 @@ function resolveActivityIconType(raw: Record<string, unknown>): TeamActivityItem
   ) {
     return rawIcon;
   }
-  const hint = `${raw.type ?? ""} ${raw.category ?? ""} ${raw.eventType ?? ""} ${raw.title ?? ""} ${raw.action ?? ""} ${raw.message ?? ""}`.toLowerCase();
+  const hint =
+    `${raw.type ?? ""} ${raw.category ?? ""} ${raw.eventType ?? ""} ${raw.title ?? ""} ${raw.action ?? ""} ${raw.message ?? ""}`.toLowerCase();
   if (
     hint.includes("ditolak") ||
     hint.includes("reject") ||
@@ -65,13 +99,30 @@ function resolveActivityIconType(raw: Record<string, unknown>): TeamActivityItem
   ) {
     return "reject";
   }
-  if (hint.includes("track") || hint.includes("ship") || hint.includes("otw") || hint.includes("wh") || hint.includes("kirim")) {
+  if (
+    hint.includes("track") ||
+    hint.includes("ship") ||
+    hint.includes("otw") ||
+    hint.includes("wh") ||
+    hint.includes("kirim")
+  ) {
     return "truck";
   }
-  if (hint.includes("tax") || hint.includes("pajak") || hint.includes("invoice") || hint.includes("tagihan")) {
+  if (
+    hint.includes("tax") ||
+    hint.includes("pajak") ||
+    hint.includes("invoice") ||
+    hint.includes("tagihan")
+  ) {
     return "receipt";
   }
-  if (hint.includes("pay") || hint.includes("bayar") || hint.includes("bukti") || hint.includes("verif") || hint.includes("approve")) {
+  if (
+    hint.includes("pay") ||
+    hint.includes("bayar") ||
+    hint.includes("bukti") ||
+    hint.includes("verif") ||
+    hint.includes("approve")
+  ) {
     return "check";
   }
   return "package";
@@ -79,9 +130,10 @@ function resolveActivityIconType(raw: Record<string, unknown>): TeamActivityItem
 
 /**
  * GET /api/v1/admin/dashboard/activities
- * Mengambil log aktivitas tim terbaru dari backend live
  */
-export async function getDashboardActivitiesApi(limit = 10): Promise<TeamActivityItem[]> {
+export async function getDashboardActivitiesApi(
+  limit = 10,
+): Promise<TeamActivityItem[]> {
   const url = new URL(`${BASE_URL}/api/v1/admin/dashboard/activities`);
   url.searchParams.set("limit", String(limit));
 
@@ -107,10 +159,17 @@ export async function getDashboardActivitiesApi(limit = 10): Promise<TeamActivit
           : [];
 
   return rawList.map((raw, idx) => {
-    const title = String(raw.title ?? raw.action ?? raw.message ?? "Aktivitas tim");
+    const title = String(
+      raw.title ?? raw.action ?? raw.message ?? "Aktivitas tim",
+    );
     const directSubtitle = raw.subtitle ? String(raw.subtitle).trim() : "";
     const actor = String(
-      raw.actorName ?? raw.actor ?? raw.userName ?? raw.buyerName ?? raw.description ?? "",
+      raw.actorName ??
+        raw.actor ??
+        raw.userName ??
+        raw.buyerName ??
+        raw.description ??
+        "",
     ).trim();
     const relTime =
       raw.timeAgo && String(raw.timeAgo).trim()
@@ -139,6 +198,11 @@ const COUNTRY_NAMES: Record<string, string> = {
   INA: "Indonesia",
 };
 
+export interface DashboardFetchOptions {
+  isOwner?: boolean;
+  canAccessBuyerApprovals?: boolean;
+}
+
 export interface DashboardDataResult {
   metricStats: DashboardMetricStats;
   recentBatches: RecentBatch[];
@@ -153,20 +217,16 @@ export interface DashboardDataResult {
 }
 
 /**
- * Mengambil dan menggabungkan seluruh data statistik Dashboard dari Backend API secara live:
- * 1. GET /api/v1/admin/batches/stats (Batch Aktif, PC Berjalan)
- * 2. GET /api/v1/admin/payments/stats (Menunggu Verifikasi, Disetujui, Ditolak)
- * 3. GET /api/v1/admin/tracking/stats (Tracking Paket Berjalan, Tiba di WH ID)
- * 4. GET /api/v1/admin/batches (Tabel 5 Batch Terbaru & Distribusi per Negara)
- * 5. GET /api/v1/admin/batches/form-options (Kurs Harian Valas)
- * 6. GET /api/v1/admin/taxes/stats (Statistik Tagihan Tax)
- * 7. GET /api/v1/admin/dashboard/activities (Aktivitas Tim Terbaru)
+ * Mengambil seluruh data Dashboard secara RBAC-safe (hanya memanggil endpoint yang diizinkan role)
+ * Tanpa fallback ke data mock palsu.
  */
-export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
+export async function fetchDashboardDataApi(
+  options: DashboardFetchOptions = {},
+): Promise<DashboardDataResult> {
+  const { isOwner = true, canAccessBuyerApprovals = true } = options;
   const errors: string[] = [];
   let isLiveBackend = false;
 
-  // Jalankan pemanggilan 8 endpoint secara paralel menggunakan Promise.allSettled
   const [
     batchStatsRes,
     paymentStatsRes,
@@ -176,102 +236,100 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
     taxStatsRes,
     activitiesRes,
     invoiceStatsRes,
+    buyerApprovalStatsRes,
   ] = await Promise.allSettled([
     getBatchStatsApi(),
-    getPaymentStatsApi(),
+    isOwner ? getPaymentStatsApi() : Promise.resolve(null),
     getTrackingStatsApi(),
     getBatchesApi(),
     getBatchFormOptionsApi(),
-    getTaxStatsApi(),
+    isOwner ? getTaxStatsApi() : Promise.resolve(null),
     getDashboardActivitiesApi(6),
-    getAdminInvoiceStatsApi(),
+    isOwner ? getAdminInvoiceStatsApi() : Promise.resolve(null),
+    isOwner || canAccessBuyerApprovals
+      ? getBuyerApprovalStatsApi()
+      : Promise.resolve(null),
   ]);
 
-  // 1. Parsing Batch Stats
-  let activeBatches = DEFAULT_METRIC_STATS.activeBatches;
-  let activeBatchesDiff = DEFAULT_METRIC_STATS.activeBatchesDiff;
+  // 1. Batch Stats
+  let activeBatches = 0;
+  let activeBatchesDiff = "0 aktif";
   if (batchStatsRes.status === "fulfilled") {
     isLiveBackend = true;
     activeBatches = batchStatsRes.value.activeBatches ?? 0;
-    activeBatchesDiff = `+${batchStatsRes.value.activeBatches ?? 0} aktif`;
+    activeBatchesDiff = `${activeBatches} aktif`;
   } else {
-    errors.push(`Batches Stats: ${batchStatsRes.reason?.message || "Error"}`);
+    errors.push(`Statistik Batch: ${batchStatsRes.reason?.message || "Gagal"}`);
   }
 
-  // 2. Parsing Payment Stats Live dari Backend
+  // 2. Payment Stats (Owner only)
   let pendingVerifications = 0;
   let pendingVerificationsDiff = "+0 hari ini";
-  let paymentStats: PaymentReviewStats = {
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-    total: 0,
-  };
+  let paymentStats: PaymentReviewStats = { ...EMPTY_PAYMENT_STATS };
 
-  if (paymentStatsRes.status === "fulfilled") {
-    isLiveBackend = true;
-    const pStats = paymentStatsRes.value;
-    const waiting = pStats.menungguVerifikasi?.count ?? 0;
-    const waitingToday = pStats.menungguVerifikasi?.diunggahHariIni ?? 0;
-    const approvedToday = pStats.disetujuiHariIni?.count ?? 0;
-    const rejectedToday = pStats.ditolakHariIni?.count ?? 0;
-    const totalPayments = waiting + approvedToday + rejectedToday;
+  if (isOwner) {
+    if (paymentStatsRes.status === "fulfilled" && paymentStatsRes.value) {
+      isLiveBackend = true;
+      const pStats = paymentStatsRes.value;
+      const waiting = pStats.menungguVerifikasi?.count ?? 0;
+      const waitingToday = pStats.menungguVerifikasi?.diunggahHariIni ?? 0;
+      const approvedToday = pStats.disetujuiHariIni?.count ?? 0;
+      const rejectedToday = pStats.ditolakHariIni?.count ?? 0;
 
-    pendingVerifications = waiting;
-    pendingVerificationsDiff = `+${waitingToday} hari ini`;
-    paymentStats = {
-      pending: waiting,
-      approved: approvedToday,
-      rejected: rejectedToday,
-      total: totalPayments,
-    };
-  } else {
-    errors.push(`Payment Stats: ${paymentStatsRes.reason?.message || "Error"}`);
-    // Jika backend offline/error, gunakan fallback aman
-    pendingVerifications = DEFAULT_METRIC_STATS.pendingVerifications;
-    pendingVerificationsDiff = DEFAULT_METRIC_STATS.pendingVerificationsDiff;
-    paymentStats = { ...DEFAULT_PAYMENT_STATS };
+      pendingVerifications = waiting;
+      pendingVerificationsDiff = `+${waitingToday} hari ini`;
+      paymentStats = {
+        pending: waiting,
+        approved: approvedToday,
+        rejected: rejectedToday,
+        total: waiting + approvedToday + rejectedToday,
+      };
+    } else if (paymentStatsRes.status === "rejected") {
+      errors.push(
+        `Statistik Pembayaran: ${paymentStatsRes.reason?.message || "Gagal"}`,
+      );
+    }
   }
 
-  // 3. Parsing Tracking Stats Live dari Backend
-  let activeTrackingPackages = DEFAULT_METRIC_STATS.activeTrackingPackages;
-  let arrivedWarehousePackages = DEFAULT_METRIC_STATS.arrivedWarehousePackages;
-
+  // 3. Tracking Stats
+  let activeTrackingPackages = 0;
+  let arrivedWarehousePackages = 0;
   if (trackingStatsRes.status === "fulfilled") {
     isLiveBackend = true;
     const tStats = trackingStatsRes.value;
-    activeTrackingPackages = tStats.totalPaketBerjalan ?? tStats.activePackages ?? 0;
-    arrivedWarehousePackages = tStats.tibaDiWarehouseId ?? tStats.arrivedWhIna ?? 0;
+    activeTrackingPackages =
+      tStats.totalPaketBerjalan ?? tStats.activePackages ?? 0;
+    arrivedWarehousePackages =
+      tStats.tibaDiWarehouseId ?? tStats.arrivedWhIna ?? 0;
   } else {
-    errors.push(`Tracking Stats: ${trackingStatsRes.reason?.message || "Error"}`);
+    errors.push(
+      `Statistik Tracking: ${trackingStatsRes.reason?.message || "Gagal"}`,
+    );
   }
 
-  // 4. Parsing Batches List Live dari Backend (Recent Batches & Country Distribution)
-  let recentBatches: RecentBatch[] = [...DEFAULT_RECENT_BATCHES];
-  let countryDistributions: CountryDistribution[] = [...DEFAULT_COUNTRY_DISTRIBUTIONS];
-  let totalBatchesMonth = DEFAULT_RECENT_BATCHES.length;
-  const now = new Date();
-  const monthNames = [
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-  ];
-  let periodLabel = `${monthNames[now.getMonth()]} · ${totalBatchesMonth} batch`;
+  // 4. Batches List (Recent Batches & Country Distribution)
+  let recentBatches: RecentBatch[] = [];
+  let countryDistributions: CountryDistribution[] =
+    EMPTY_COUNTRY_DISTRIBUTIONS.map((c) => ({ ...c }));
+  let totalBatchesAll = 0;
+  let periodLabel = "Total · 0 batch";
 
-  if (batchesListRes.status === "fulfilled" && Array.isArray(batchesListRes.value)) {
+  if (
+    batchesListRes.status === "fulfilled" &&
+    Array.isArray(batchesListRes.value)
+  ) {
     isLiveBackend = true;
     const allBatches: BackendBatch[] = batchesListRes.value;
-    totalBatchesMonth = allBatches.length;
-    periodLabel = `${monthNames[now.getMonth()]} · ${totalBatchesMonth} batch`;
+    totalBatchesAll = allBatches.length;
+    periodLabel = `Total · ${totalBatchesAll} batch`;
 
     if (allBatches.length > 0) {
-      // Sort batch terbaru descending berdasarkan tanggal / createdAt
       const sortedBatches = [...allBatches].sort((a, b) => {
         const timeA = new Date(a.batchDate || a.createdAt).getTime();
         const timeB = new Date(b.batchDate || b.createdAt).getTime();
         return timeB - timeA;
       });
 
-      // Ambil 5 batch teratas
       recentBatches = sortedBatches.slice(0, 5).map((b) => {
         const cCode = (b.countryCode as CountryCode) || "CH";
         const dateStr = b.batchDate
@@ -283,32 +341,38 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
 
         const buyerCount = Array.isArray(b.items)
           ? new Set(b.items.map((i) => i.buyerId)).size
-          : 0;
+          : (b._count?.items ?? 0);
 
         const totalNominal = b.hargaTotal
           ? Number(b.hargaTotal)
           : Array.isArray(b.items)
             ? b.items.reduce(
-                (sum, it) => sum + (Number(it.hargaJualPerBuyer || it.hargaPerBuyer) || 0),
+                (sum, it) =>
+                  sum +
+                  (Number(it.hargaJualPerBuyer || it.hargaPerBuyer) || 0),
                 0,
               )
             : 0;
 
+        const mappedStatus: RecentBatch["status"] =
+          b.status === "OPEN"
+            ? "Open"
+            : b.status === "ARCHIVED"
+              ? "Archived"
+              : "Closed";
+
         return {
           id: b.id,
-          batchNumber: `${b.countryCode}-${String(
-            b.batchNumber,
-          ).padStart(3, "0")}`,
+          batchNumber: `${b.countryCode}-${String(b.batchNumber).padStart(3, "0")}`,
           countryCode: cCode,
           countryName: COUNTRY_NAMES[b.countryCode] || b.countryCode,
           date: dateStr,
-          buyerCount: buyerCount > 0 ? buyerCount : 1,
-          totalAmount: `Rp ${totalNominal.toLocaleString("id-ID")}`,
-          status: b.status === "OPEN" ? "Open" : "Closed",
+          buyerCount,
+          totalAmount: `Rp ${Math.round(totalNominal).toLocaleString("id-ID")}`,
+          status: mappedStatus,
         };
       });
 
-      // Hitung Distribusi per Negara (5 Negara PRD: CH, KR, JP, TH, INA)
       const countryCounts: Record<CountryCode, number> = {
         CH: 0,
         KR: 0,
@@ -316,7 +380,6 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
         TH: 0,
         INA: 0,
       };
-
       for (const b of allBatches) {
         const code = b.countryCode as CountryCode;
         if (code in countryCounts) {
@@ -329,7 +392,9 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
       ).map((code) => {
         const count = countryCounts[code] || 0;
         const percentage =
-          allBatches.length > 0 ? Math.round((count / allBatches.length) * 100) : 0;
+          allBatches.length > 0
+            ? Math.round((count / allBatches.length) * 100)
+            : 0;
         return {
           code,
           name: COUNTRY_NAMES[code] || code,
@@ -339,55 +404,98 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
       });
     }
   } else if (batchesListRes.status === "rejected") {
-    errors.push(`Batches List: ${batchesListRes.reason?.message || "Error"}`);
+    errors.push(`Daftar Batch: ${batchesListRes.reason?.message || "Gagal"}`);
   }
 
-  // 5. Parsing Kurs Valas Live dari Settings Backend (dukung key CH/KR/TH/JP & yuan/won/baht/yen)
-  let rates: ExchangeRates = { ...DEFAULT_RATES };
-  if (formOptionsRes.status === "fulfilled" && formOptionsRes.value?.settings?.dailyRate) {
+  // 5. Kurs Valas Live dari Settings Backend
+  let rates: ExchangeRates = { ...EMPTY_RATES };
+  if (
+    formOptionsRes.status === "fulfilled" &&
+    formOptionsRes.value?.settings?.dailyRate
+  ) {
     isLiveBackend = true;
-    const dRate = formOptionsRes.value.settings.dailyRate as Record<string, number | undefined>;
-    const yuanVal = Number(dRate.CH ?? dRate.yuan ?? 2250);
-    const wonVal = Number(dRate.KR ?? dRate.won ?? 11.8);
-    const bahtVal = Number(dRate.TH ?? dRate.baht ?? 450);
-    const yenVal = Number(dRate.JP ?? dRate.yen ?? 108);
+    const dRate = formOptionsRes.value.settings.dailyRate as Record<
+      string,
+      number | undefined
+    >;
+    const yuanVal = Number(dRate.CH ?? dRate.yuan ?? 0);
+    const wonVal = Number(dRate.KR ?? dRate.won ?? 0);
+    const bahtVal = Number(dRate.TH ?? dRate.baht ?? 0);
+    const yenVal = Number(dRate.JP ?? dRate.yen ?? 0);
     rates = {
-      yuan: yuanVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }),
-      won: wonVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }),
-      baht: bahtVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }),
-      yen: yenVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }),
+      yuan: yuanVal > 0 ? yuanVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-",
+      won: wonVal > 0 ? wonVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-",
+      baht: bahtVal > 0 ? bahtVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-",
+      yen: yenVal > 0 ? yenVal.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-",
       checkedTime: "Hari ini (Live)",
     };
   } else if (formOptionsRes.status === "rejected") {
-    errors.push(`Form Options: ${formOptionsRes.reason?.message || "Error"}`);
+    errors.push(`Kurs Harian: ${formOptionsRes.reason?.message || "Gagal"}`);
   }
 
-  // 6. Parsing Tax Stats Live dari Backend
-  let pendingTaxAmount = DEFAULT_METRIC_STATS.pendingTaxAmount;
-  let pendingTaxInvoicesCount = DEFAULT_METRIC_STATS.pendingTaxInvoicesCount;
-  let taxPeriodCutoff = DEFAULT_METRIC_STATS.taxPeriodCutoff;
-  if (taxStatsRes.status === "fulfilled") {
-    isLiveBackend = true;
-    const tx = taxStatsRes.value;
-    pendingTaxAmount = `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(tx.unpaidAmount)}`;
-    pendingTaxInvoicesCount = tx.unpaidCount;
-    taxPeriodCutoff = tx.activePeriodMonth || tx.activePeriodName || DEFAULT_METRIC_STATS.taxPeriodCutoff;
+  // 6. Tax Stats (Owner only)
+  let pendingTaxAmount = "Rp 0";
+  let pendingTaxInvoicesCount = 0;
+  let taxPeriodCutoff = "-";
+  if (isOwner) {
+    if (taxStatsRes.status === "fulfilled" && taxStatsRes.value) {
+      isLiveBackend = true;
+      const tx = taxStatsRes.value;
+      pendingTaxAmount = `Rp ${new Intl.NumberFormat("id-ID", {
+        maximumFractionDigits: 0,
+      }).format(tx.unpaidAmount)}`;
+      pendingTaxInvoicesCount = tx.unpaidCount;
+      taxPeriodCutoff = tx.activePeriodMonth || tx.activePeriodName || "-";
+    } else if (taxStatsRes.status === "rejected") {
+      errors.push(`Statistik Tax: ${taxStatsRes.reason?.message || "Gagal"}`);
+    }
   }
 
-  // 7. Parsing Aktivitas Tim Terbaru Live dari Backend
-  let teamActivities: TeamActivityItem[] = [...DEFAULT_TEAM_ACTIVITIES];
+  // 7. Team Activities
+  let teamActivities: TeamActivityItem[] = [];
   if (activitiesRes.status === "fulfilled") {
     isLiveBackend = true;
     teamActivities = activitiesRes.value;
   } else {
-    errors.push(`Dashboard Activities: ${activitiesRes.reason?.message || "Error"}`);
+    errors.push(
+      `Aktivitas Tim: ${activitiesRes.reason?.message || "Gagal"}`,
+    );
   }
 
-  // 8. Parsing Overdue Invoices (Denda Berjalan)
-  const overduePenaltyBuyers =
-    invoiceStatsRes.status === "fulfilled"
-      ? invoiceStatsRes.value.overdueCount
-      : DEFAULT_METRIC_STATS.overduePenaltyBuyers;
+  // 8. Overdue Invoices (Owner only)
+  let overduePenaltyBuyers = 0;
+  if (isOwner) {
+    if (invoiceStatsRes.status === "fulfilled" && invoiceStatsRes.value) {
+      isLiveBackend = true;
+      overduePenaltyBuyers = invoiceStatsRes.value.overdueCount;
+    } else if (invoiceStatsRes.status === "rejected") {
+      errors.push(
+        `Statistik Tagihan: ${invoiceStatsRes.reason?.message || "Gagal"}`,
+      );
+    }
+  }
+
+  // 9. Buyer Approvals Stats (Owner & permitted Staff)
+  let pendingBuyerApprovals = 0;
+  let approvedBuyersCount = 0;
+  if (
+    buyerApprovalStatsRes.status === "fulfilled" &&
+    buyerApprovalStatsRes.value
+  ) {
+    isLiveBackend = true;
+    pendingBuyerApprovals = buyerApprovalStatsRes.value.pendingCount ?? 0;
+    approvedBuyersCount = buyerApprovalStatsRes.value.approvedCount ?? 0;
+  } else if (buyerApprovalStatsRes.status === "rejected") {
+    errors.push(
+      `Persetujuan Buyer: ${buyerApprovalStatsRes.reason?.message || "Gagal"}`,
+    );
+  }
+
+  if (!isLiveBackend && errors.length > 0) {
+    throw new Error(
+      `Gagal terhubung ke server backend (${errors[0]}). Silakan coba lagi.`,
+    );
+  }
 
   return {
     metricStats: {
@@ -401,13 +509,15 @@ export async function fetchDashboardDataApi(): Promise<DashboardDataResult> {
       pendingTaxAmount,
       pendingTaxInvoicesCount,
       taxPeriodCutoff,
+      pendingBuyerApprovals,
+      approvedBuyersCount,
     },
     recentBatches,
     countryDistributions,
     paymentStats,
     rates,
     teamActivities,
-    totalBatchesMonth,
+    totalBatchesMonth: totalBatchesAll,
     periodLabel,
     isLiveBackend,
     errors,

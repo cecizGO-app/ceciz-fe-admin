@@ -172,8 +172,11 @@ export const InternalCalculationModal: React.FC<
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Total Harga Jual (Pemasukan Buyer)
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 flex items-center justify-between">
+                <span>Total Harga Jual (Pemasukan Buyer)</span>
+                <span className="text-[10px] font-medium text-[#71717A] bg-zinc-100 px-1.5 py-0.5 rounded">
+                  Dari Batch
+                </span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -181,19 +184,19 @@ export const InternalCalculationModal: React.FC<
                 </span>
                 <Input
                   type="number"
-                  value={values.totalHargaJual || ""}
-                  onChange={(e) =>
-                    handleChange("totalHargaJual", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
+                  value={values.totalHargaJual || 0}
+                  readOnly
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8]/70 bg-zinc-50 text-[#18181B] text-xs font-semibold tabular-nums cursor-not-allowed"
                 />
               </div>
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Harga TF Seller (Modal Barang)
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 flex items-center justify-between">
+                <span>Harga TF Seller (Modal Barang)</span>
+                <span className="text-[10px] font-medium text-[#71717A] bg-zinc-100 px-1.5 py-0.5 rounded">
+                  Dari Batch
+                </span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -201,12 +204,9 @@ export const InternalCalculationModal: React.FC<
                 </span>
                 <Input
                   type="number"
-                  value={values.hargaTFSeller || ""}
-                  onChange={(e) =>
-                    handleChange("hargaTFSeller", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
+                  value={values.hargaTFSeller || 0}
+                  readOnly
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8]/70 bg-zinc-50 text-[#18181B] text-xs font-semibold tabular-nums cursor-not-allowed"
                 />
               </div>
             </div>
@@ -295,8 +295,11 @@ export const InternalCalculationModal: React.FC<
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Fee Admin Nyelem
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 flex items-center justify-between">
+                <span>Fee Admin Nyelem</span>
+                <span className="text-[10px] font-medium text-[#71717A] bg-zinc-100 px-1.5 py-0.5 rounded">
+                  Dari Batch
+                </span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -304,19 +307,19 @@ export const InternalCalculationModal: React.FC<
                 </span>
                 <Input
                   type="number"
-                  value={values.feeNyelem || ""}
-                  onChange={(e) =>
-                    handleChange("feeNyelem", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
+                  value={values.feeNyelem || 0}
+                  readOnly
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8]/70 bg-zinc-50 text-[#18181B] text-xs font-semibold tabular-nums cursor-not-allowed"
                 />
               </div>
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Fee Rekap Admin
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 flex items-center justify-between">
+                <span>Fee Rekap Admin</span>
+                <span className="text-[10px] font-medium text-[#71717A] bg-zinc-100 px-1.5 py-0.5 rounded">
+                  Dari Batch
+                </span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -324,12 +327,9 @@ export const InternalCalculationModal: React.FC<
                 </span>
                 <Input
                   type="number"
-                  value={values.feeRekap || ""}
-                  onChange={(e) =>
-                    handleChange("feeRekap", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="0"
+                  value={values.feeRekap || 0}
+                  readOnly
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8]/70 bg-zinc-50 text-[#18181B] text-xs font-semibold tabular-nums cursor-not-allowed"
                 />
               </div>
             </div>
@@ -340,9 +340,13 @@ export const InternalCalculationModal: React.FC<
               <span className="font-bold text-[#18181B] uppercase tracking-wider">
                 Ringkasan Kalkulasi
               </span>
-              <span className="text-[11px] text-[#71717A]">
-                Total Tagihan WH + CO Shopee:{" "}
-                <strong className="text-[#18181B]">Rp {formatRupiah(hargaTagihanWH)}</strong>
+              <span className="text-[11px] text-[#71717A] tabular-nums">
+                {values.countryCode === "CH"
+                  ? "Harga Tagihan ke WH (PC + Freebies): "
+                  : "Harga Tagihan ke WH (PC + Freebies + CO Shopee): "}
+                <strong className="text-[#18181B]">
+                  Rp {formatRupiah(hargaTagihanWH)}
+                </strong>
               </span>
             </div>
 
@@ -383,7 +387,9 @@ export const InternalCalculationModal: React.FC<
                   Rp {formatRupiah(selisihTax)}
                 </div>
                 <div className="text-[11px] text-[#71717A] leading-tight">
-                  Tax Buyer &minus; Biaya WH
+                  {values.countryCode === "CH"
+                    ? "Tax − (WH + CO Shopee)"
+                    : "Tax Buyer − Biaya WH"}
                 </div>
               </div>
 

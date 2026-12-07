@@ -86,7 +86,7 @@ export const FinancialKpiCards: React.FC<FinancialKpiCardsProps> = ({
 
             <div className="mt-2.5">
               <p
-                className={`text-[24px] sm:text-[28px] font-bold tracking-tight truncate ${
+                className={`text-[24px] sm:text-[28px] font-bold tracking-tight tabular-nums truncate ${
                   card.id === "net-profit"
                     ? card.value > 0
                       ? "text-[#16A34A]"
