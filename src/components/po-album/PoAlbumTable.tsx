@@ -19,6 +19,7 @@ import {
 
 interface PoAlbumTableProps {
   orders: PoAlbumOrder[];
+  readOnly?: boolean;
   onEdit: (order: PoAlbumOrder) => void;
   currentPage: number;
   totalPages: number;
@@ -28,6 +29,8 @@ interface PoAlbumTableProps {
 }
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
+const calcOrderTotal = (r: PoAlbumOrder) =>
+  r.harga > 0 ? r.harga * Math.max(1, r.qty || 1) : r.dp + r.fp;
 
 const trackingTone: Record<PoTrackingStatus, string> = {
   PO: "bg-slate-100 text-slate-700 border-slate-200",
@@ -100,6 +103,7 @@ function PayCell({
 
 export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
   orders,
+  readOnly = false,
   onEdit,
   currentPage,
   totalPages,
@@ -113,13 +117,13 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
       <div className="hidden xl:block overflow-x-auto">
         <Table className="w-full table-fixed">
           <colgroup>
-            <col className="w-[15%]" />
-            <col className="w-[22%]" />
-            <col className="w-[15%]" />
-            <col className="w-[15%]" />
-            <col className="w-[12%]" />
-            <col className="w-[13%]" />
-            <col className="w-[8%]" />
+            <col className={readOnly ? "w-[16%]" : "w-[15%]"} />
+            <col className={readOnly ? "w-[24%]" : "w-[22%]"} />
+            <col className={readOnly ? "w-[16%]" : "w-[15%]"} />
+            <col className={readOnly ? "w-[16%]" : "w-[15%]"} />
+            <col className={readOnly ? "w-[13%]" : "w-[12%]"} />
+            <col className={readOnly ? "w-[15%]" : "w-[13%]"} />
+            {!readOnly && <col className="w-[8%]" />}
           </colgroup>
           <TableHeader>
             <TableRow className="border-b border-[#FCE7F3] bg-[#FFF5FA]/60 hover:bg-[#FFF5FA]/60">
@@ -141,9 +145,11 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
               <TableHead className="py-3.5 pr-4 text-left text-[11px] uppercase tracking-wider text-ink-2 font-bold whitespace-nowrap">
                 Status Tracking
               </TableHead>
-              <TableHead className="py-3.5 pr-5 text-right text-[11px] uppercase tracking-wider text-ink-2 font-bold whitespace-nowrap">
-                Aksi
-              </TableHead>
+              {!readOnly && (
+                <TableHead className="py-3.5 pr-5 text-right text-[11px] uppercase tracking-wider text-ink-2 font-bold whitespace-nowrap">
+                  Aksi
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -199,24 +205,26 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
                     />
                   </TableCell>
                   <TableCell className="py-3.5 pr-4 align-middle text-[14px] text-ink font-bold tabular-nums">
-                    {rp(r.harga > 0 ? r.harga * r.qty : r.dp + r.fp)}
+                    {rp(calcOrderTotal(r))}
                   </TableCell>
                   <TableCell className="py-3.5 pr-4 align-middle">
                     <TrackingBadge status={r.trackingStatus} />
                   </TableCell>
-                  <TableCell className="py-3.5 pr-5 align-middle text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onEdit(r)}
-                      aria-label={`Edit ${r.batch} ${r.buyer}`}
-                      title="Edit / Pelunasan FP"
-                      className="h-8 px-2.5 rounded-[10px] text-primary hover:text-primary-hover hover:bg-subpanel text-xs font-semibold"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </Button>
-                  </TableCell>
+                  {!readOnly && (
+                    <TableCell className="py-3.5 pr-5 align-middle text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onEdit(r)}
+                        aria-label={`Edit ${r.batch} ${r.buyer}`}
+                        title="Edit / Pelunasan FP"
+                        className="h-8 px-2.5 rounded-[10px] text-primary hover:text-primary-hover hover:bg-subpanel text-xs font-semibold"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             ) : null}
@@ -240,8 +248,8 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
             </div>
             <p className="mt-3 text-xs font-semibold text-ink">{r.album}</p>
             <p className="text-[11px] text-ink-2 mt-0.5">
-              Member: {r.member}
-              {r.note ? ` &middot; "${r.note}"` : ""}
+              Member: {r.member} · {Math.max(1, r.qty || 1)} pcs
+              {r.note ? ` · "${r.note}"` : ""}
             </p>
             <dl className="mt-3 grid grid-cols-3 gap-2 rounded-[12px] bg-subpanel/60 p-2.5 border border-border/50">
               <div className="min-w-0">
@@ -265,19 +273,21 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
               <div className="min-w-0">
                 <dt className="text-[10px] text-ink-2 uppercase font-bold">Total</dt>
                 <dd className="truncate text-xs font-extrabold text-primary tabular-nums">
-                  {rp(r.dp + r.fp)}
+                  {rp(calcOrderTotal(r))}
                 </dd>
               </div>
             </dl>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onEdit(r)}
-              className="mt-3 w-full h-9 rounded-control text-primary hover:text-primary-hover hover:bg-subpanel text-xs font-semibold"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Edit / Pelunasan FP</span>
-            </Button>
+            {!readOnly && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onEdit(r)}
+                className="mt-3 w-full h-9 rounded-control text-primary hover:text-primary-hover hover:bg-subpanel text-xs font-semibold"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit / Pelunasan FP</span>
+              </Button>
+            )}
           </li>
         ))}
       </ul>
@@ -289,8 +299,8 @@ export const PoAlbumTable: React.FC<PoAlbumTableProps> = ({
             Tidak ada pesanan yang cocok
           </p>
           <p className="mt-1 text-xs text-ink-2">
-            Coba ubah kata kunci atau sesuaikan filter status bayar, status CO,
-            dan negara.
+            Coba ubah kata kunci atau sesuaikan filter status bayar, status
+            tracking, dan negara.
           </p>
         </div>
       )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Check, X, Plus, Users } from "lucide-react";
+import { Check, X, Plus, Users, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ interface TrackingDrawerProps {
   warehouses: string[];
   onAddWarehouse: (w: string) => void;
   onClose: () => void;
-  onSave: (p: Pkg) => void;
+  onSave: (p: Pkg) => Promise<void> | void;
 }
 
 const now = () => {
@@ -35,27 +35,37 @@ export const TrackingDrawer: React.FC<TrackingDrawerProps> = ({
     resi: pkg.resi.length ? [...pkg.resi] : [""],
   });
   const [newWh, setNewWh] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const idx = STAGES.indexOf(d.stage);
   const set = <K extends keyof Pkg>(k: K, v: Pkg[K]) =>
     setD((x) => ({ ...x, [k]: v }));
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !isSaving && onClose();
     window.addEventListener("keydown", k);
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", k);
       document.body.style.overflow = "";
     };
-  }, [onClose]);
+  }, [onClose, isSaving]);
 
-  const save = (stage?: Stage) =>
-    onSave({
-      ...d,
-      stage: stage ?? d.stage,
-      resi: d.resi.map((r) => r.trim()).filter(Boolean),
-      updated: now(),
-    });
+  const save = async (stage?: Stage) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await onSave({
+        ...d,
+        stage: stage ?? d.stage,
+        resi: d.resi.map((r) => r.trim()).filter(Boolean),
+        updated: now(),
+      });
+    } catch {
+      // Tetap buka drawer agar perubahan admin tidak hilang jika server gagal
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50">
@@ -370,7 +380,8 @@ export const TrackingDrawer: React.FC<TrackingDrawerProps> = ({
           <Button
             type="button"
             variant="outline"
-            className="sm:mr-auto h-11 px-4 text-xs"
+            disabled={isSaving}
+            className="sm:mr-auto h-11 px-4 text-xs cursor-pointer"
             onClick={onClose}
           >
             Batal
@@ -378,17 +389,27 @@ export const TrackingDrawer: React.FC<TrackingDrawerProps> = ({
           <Button
             type="button"
             variant="secondary"
-            className="h-11 px-4 text-xs"
-            onClick={() => save("Done")}
+            disabled={isSaving}
+            className="h-11 px-4 text-xs cursor-pointer"
+            onClick={() => void save("Done")}
           >
             Arsipkan Paket
           </Button>
           <Button
             type="button"
-            className="h-11 px-4 text-xs gap-1.5"
-            onClick={() => save()}
+            disabled={isSaving}
+            className="h-11 px-4 text-xs gap-1.5 cursor-pointer"
+            onClick={() => void save()}
           >
-            <Check className="size-4" /> Simpan Pembaruan
+            {isSaving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" /> Menyimpan...
+              </>
+            ) : (
+              <>
+                <Check className="size-4" /> Simpan Pembaruan
+              </>
+            )}
           </Button>
         </div>
       </aside>

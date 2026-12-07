@@ -31,6 +31,7 @@ interface OperSlotModalProps {
   onOpenChange: (open: boolean) => void;
   batchId: string;
   batchNumber: string;
+  filterBuyerId?: string;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
 }
@@ -40,6 +41,7 @@ export const OperSlotModal: React.FC<OperSlotModalProps> = ({
   onOpenChange,
   batchId,
   batchNumber,
+  filterBuyerId,
   onSuccess,
   onError,
 }) => {
@@ -68,7 +70,10 @@ export const OperSlotModal: React.FC<OperSlotModalProps> = ({
         setBatchDetail(detail);
         setBuyers(userList);
         if (detail.items && detail.items.length > 0) {
-          setSelectedItemId(detail.items[0].id);
+          const buyerOwned = filterBuyerId
+            ? detail.items.find((it) => it.buyerId === filterBuyerId)
+            : undefined;
+          setSelectedItemId(buyerOwned?.id ?? detail.items[0].id);
         }
       })
       .catch((err) => {
@@ -85,7 +90,7 @@ export const OperSlotModal: React.FC<OperSlotModalProps> = ({
     return () => {
       active = false;
     };
-  }, [open, batchId, onError]);
+  }, [open, batchId, filterBuyerId, onError]);
 
   const selectedItem = batchDetail?.items?.find((i) => i.id === selectedItemId);
 

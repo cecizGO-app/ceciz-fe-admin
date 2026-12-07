@@ -48,10 +48,10 @@ function getDefaultReleaseDates() {
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
   ];
   const cfg = settingsService.getSettings();
-  const taxDeadlineDays = cfg.penaltyRules?.taxDeadlineDays || 3;
+  const taxDeadlineHours = cfg.penaltyRules?.taxDeadlineHours || 72;
   const maxStorageDays = cfg.storage?.maxDurationDays || 60;
 
-  const deadline = new Date(now.getTime() + taxDeadlineDays * 24 * 60 * 60 * 1000);
+  const deadline = new Date(now.getTime() + taxDeadlineHours * 60 * 60 * 1000);
   const yyyy = deadline.getFullYear();
   const mm = String(deadline.getMonth() + 1).padStart(2, "0");
   const dd = String(deadline.getDate()).padStart(2, "0");
@@ -92,7 +92,7 @@ export const ReleaseTaxWizardModal: React.FC<ReleaseTaxWizardModalProps> = ({
   const [period, setPeriod] = useState(defaults.periodLabel);
   const [deadlineDateTime, setDeadlineDateTime] = useState(defaults.deadlineLocal);
   const [buyerNotes, setBuyerNotes] = useState("");
-  const nonPcRatePerGram = settingsService.getSettings().taxRate?.nonPcPerGram || 85;
+  const nonPcRatePerGram = settingsService.getSettings().taxRate?.nonPcPerGram ?? 0;
 
   useEffect(() => {
     if (!open) return;

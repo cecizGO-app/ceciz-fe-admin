@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { DailyRatesSettings } from "@/types/settings";
 
 interface RateHarianCardProps {
@@ -47,14 +47,12 @@ export const RateHarianCard: React.FC<RateHarianCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
+                  min={0}
                   step="any"
-                  value={data.yuan || ""}
-                  onChange={(e) =>
-                    onChange({ yuan: Number(e.target.value) || 0 })
-                  }
-                  placeholder="2.350"
+                  value={data.yuan}
+                  onValueChange={(val) => onChange({ yuan: val ?? 0 })}
+                  placeholder="2.250"
                   className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
               </div>
@@ -68,14 +66,12 @@ export const RateHarianCard: React.FC<RateHarianCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
+                  min={0}
                   step="any"
-                  value={data.won || ""}
-                  onChange={(e) =>
-                    onChange({ won: Number(e.target.value) || 0 })
-                  }
-                  placeholder="12.4"
+                  value={data.won}
+                  onValueChange={(val) => onChange({ won: val ?? 0 })}
+                  placeholder="11.8"
                   className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
               </div>
@@ -91,14 +87,12 @@ export const RateHarianCard: React.FC<RateHarianCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
+                  min={0}
                   step="any"
-                  value={data.baht || ""}
-                  onChange={(e) =>
-                    onChange({ baht: Number(e.target.value) || 0 })
-                  }
-                  placeholder="475"
+                  value={data.baht}
+                  onValueChange={(val) => onChange({ baht: val ?? 0 })}
+                  placeholder="450"
                   className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
               </div>
@@ -112,13 +106,11 @@ export const RateHarianCard: React.FC<RateHarianCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
+                  min={0}
                   step="any"
-                  value={data.yen || ""}
-                  onChange={(e) =>
-                    onChange({ yen: Number(e.target.value) || 0 })
-                  }
+                  value={data.yen}
+                  onValueChange={(val) => onChange({ yen: val ?? 0 })}
                   placeholder="108"
                   className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />

@@ -42,7 +42,7 @@ export const WaivePenaltyModal: React.FC<WaivePenaltyModalProps> = ({
             <ShieldAlert className="w-5 h-5 stroke-[2.2]" />
           </div>
           <DialogTitle className="text-base font-bold text-[#18181B]">
-            Waive Denda Keterlambatan
+            Reset Denda ke Rp 0
           </DialogTitle>
           <DialogDescription className="text-xs text-[#71717A]">
             Denda sebesar{" "}
@@ -81,7 +81,7 @@ export const WaivePenaltyModal: React.FC<WaivePenaltyModalProps> = ({
               disabled={!reason.trim()}
               className="px-4 py-2 rounded-[10px] bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
             >
-              Konfirmasi Waive Denda
+              Reset ke Rp 0
             </button>
           </DialogFooter>
         </form>

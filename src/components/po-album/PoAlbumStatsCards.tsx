@@ -48,7 +48,7 @@ export const PoAlbumStatsCards: React.FC<PoAlbumStatsCardsProps> = ({
           <span className="text-[24px] sm:text-[28px] font-bold text-ink tracking-tight tabular-nums">
             {stats.waitingFp}
           </span>
-          <span className="text-xs font-medium text-ink-2">buyer</span>
+          <span className="text-xs font-medium text-ink-2">pesanan</span>
         </div>
         <div className="text-xs text-ink-2 font-medium">
           DP lunas, menunggu jadwal FP
@@ -87,7 +87,9 @@ export const PoAlbumStatsCards: React.FC<PoAlbumStatsCardsProps> = ({
         <div className="text-[24px] sm:text-[28px] font-bold text-ink tracking-tight mt-1 truncate tabular-nums">
           {rp(stats.totalCollected)}
         </div>
-        <div className="text-xs text-ink-2 font-medium">Bulan berjalan</div>
+        <div className="text-xs text-ink-2 font-medium">
+          Total DP &amp; FP lunas
+        </div>
       </Card>
     </div>
   );

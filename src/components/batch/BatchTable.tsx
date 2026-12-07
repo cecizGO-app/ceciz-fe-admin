@@ -18,9 +18,9 @@ const BATCH_PAGE_SIZE = 10;
 interface BatchTableProps {
   batches: BatchItem[];
   totalBatchesCount: number;
+  isOwner?: boolean;
   onEditBatch?: (batchId: string) => void;
   onCalculateBatch: (batch: BatchItem) => void;
-  onGenerateInvoiceBatch?: (batch: BatchItem) => void;
   onOperSlotBatch?: (batch: BatchItem) => void;
   onToggleDoneLabaBatch?: (batch: BatchItem) => void;
   onCopyBatch: (batch: BatchItem) => void;
@@ -37,9 +37,9 @@ function formatRupiah(amount: number): string {
 
 export const BatchTable: React.FC<BatchTableProps> = ({
   batches,
+  isOwner = true,
   onEditBatch,
   onCalculateBatch,
-  onGenerateInvoiceBatch,
   onOperSlotBatch,
   onToggleDoneLabaBatch,
   onCopyBatch,
@@ -84,9 +84,11 @@ export const BatchTable: React.FC<BatchTableProps> = ({
               <TableHead className="py-3 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                 STATUS
               </TableHead>
-              <TableHead className="py-3 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
-                KALKULASI INTERNAL
-              </TableHead>
+              {isOwner && (
+                <TableHead className="py-3 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
+                  KALKULASI INTERNAL
+                </TableHead>
+              )}
               <TableHead className="py-3 px-4 w-12 text-center text-[11px] font-bold text-[#71717A] tracking-wider uppercase">
                 <span className="sr-only">Aksi</span>
               </TableHead>
@@ -104,12 +106,12 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                     {/* Nomor Batch */}
                     <TableCell className="py-3.5 px-5 font-bold text-xs text-[#18181B]">
                       {batch.batchNumber}
-                      {batch.doneLaba && (
+                      {isOwner && batch.doneLaba && (
                         <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           DONE LABA
                         </span>
                       )}
-                      {batch.isHidden && !batch.doneLaba && (
+                      {isOwner && batch.isHidden && !batch.doneLaba && (
                         <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-500">
                           Tersembunyi
                         </span>
@@ -169,41 +171,43 @@ export const BatchTable: React.FC<BatchTableProps> = ({
                       )}
                     </TableCell>
 
-                    {/* Kalkulasi Internal */}
-                    <TableCell className="py-3.5 px-4">
-                      {batch.labaAmount !== null ? (
-                        <button
-                          type="button"
-                          onClick={() => onCalculateBatch(batch)}
-                          className="inline-flex cursor-pointer transition-transform hover:scale-105"
-                          title="Klik untuk lihat / ubah internal calculation"
-                        >
-                          <Badge
-                            variant="secondary"
-                            className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold px-2.5 py-0.5 rounded-full hover:bg-emerald-100"
+                    {/* Kalkulasi Internal (Owner Only) */}
+                    {isOwner && (
+                      <TableCell className="py-3.5 px-4">
+                        {batch.labaAmount !== null ? (
+                          <button
+                            type="button"
+                            onClick={() => onCalculateBatch(batch)}
+                            className="inline-flex cursor-pointer transition-transform hover:scale-105"
+                            title="Klik untuk lihat / ubah internal calculation"
                           >
-                            Laba Rp {formatRupiah(batch.labaAmount)}
-                          </Badge>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onCalculateBatch(batch)}
-                          className="text-xs text-[#71717A] hover:text-[#EC4899] hover:underline cursor-pointer transition-colors"
-                          title="Klik untuk hitung internal calculation"
-                        >
-                          Belum dihitung
-                        </button>
-                      )}
-                    </TableCell>
+                            <Badge
+                              variant="secondary"
+                              className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold px-2.5 py-0.5 rounded-full hover:bg-emerald-100"
+                            >
+                              Laba Rp {formatRupiah(batch.labaAmount)}
+                            </Badge>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onCalculateBatch(batch)}
+                            className="text-xs text-[#71717A] hover:text-[#EC4899] hover:underline cursor-pointer transition-colors"
+                            title="Klik untuk hitung internal calculation"
+                          >
+                            Belum dihitung
+                          </button>
+                        )}
+                      </TableCell>
+                    )}
 
                     {/* Action Dropdown Menu */}
                     <TableCell className="py-3.5 px-4 text-center">
                       <BatchRowActions
                         batch={batch}
+                        isOwner={isOwner}
                         onEdit={onEditBatch}
                         onCalculate={onCalculateBatch}
-                        onGenerateInvoice={onGenerateInvoiceBatch}
                         onOperSlot={onOperSlotBatch}
                         onToggleDoneLaba={onToggleDoneLabaBatch}
                         onCopy={onCopyBatch}
@@ -218,7 +222,7 @@ export const BatchTable: React.FC<BatchTableProps> = ({
             ) : (
               <TableRow>
                 <TableCell
-                  colSpan={9}
+                  colSpan={isOwner ? 9 : 8}
                   className="py-12 text-center text-xs text-[#71717A]"
                 >
                   Tidak ada batch yang cocok dengan filter.

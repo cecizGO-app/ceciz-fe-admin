@@ -10,7 +10,6 @@ import {
   mapFrontendStatusToBackend,
   type BackendCountryCode,
 } from "@/services/batch.service";
-import { generateBatchInvoicesApi } from "@/services/invoice.service";
 import type { InternalCalculationSavePayload } from "@/components/batch/InternalCalculationModal";
 import { INITIAL_BATCHES } from "@/mocks/mockBatchData";
 
@@ -216,25 +215,6 @@ export function useBatchDashboard() {
     setOperSlotModalOpen(true);
   };
 
-  const handleGenerateInvoiceForBatch = async (batch: BatchItem) => {
-    const confirmed = window.confirm(
-      `Terbitkan tagihan (Invoice) otomatis untuk seluruh buyer di batch ${batch.batchNumber}?`,
-    );
-    if (!confirmed) return;
-    try {
-      await generateBatchInvoicesApi({ batchId: batch.id });
-      showToast(
-        `Tagihan batch ${batch.batchNumber} berhasil diterbitkan ke seluruh buyer!`,
-        4000,
-      );
-    } catch (err: unknown) {
-      showToast(
-        `Error: ${err instanceof Error ? err.message : "Gagal menerbitkan invoice batch."}`,
-        4500,
-      );
-    }
-  };
-
   const handleToggleDoneLaba = async (batch: BatchItem) => {
     const nextDone = !batch.doneLaba;
     const prevSnapshot = batches;
@@ -384,7 +364,6 @@ export function useBatchDashboard() {
     setOperSlotModalOpen,
     selectedBatchForOperSlot,
     handleOpenOperSlotModal,
-    handleGenerateInvoiceForBatch,
     handleToggleDoneLaba,
     toastMessage,
     showToast,

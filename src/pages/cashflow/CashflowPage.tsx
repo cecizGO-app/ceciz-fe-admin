@@ -18,6 +18,7 @@ import {
 import {
   getCashflowEntries,
   getCashflowStats,
+  computeStatsFromEntries,
   createCashflowEntry,
   updateCashflowEntry,
   deleteCashflowEntry,
@@ -41,6 +42,7 @@ export const CashflowPage: React.FC = () => {
     transactionCount: 0,
   });
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filters, setFilters] = useState<CashflowFilterParams>({
     type: "ALL",
     period: "ALL",
@@ -69,23 +71,47 @@ export const CashflowPage: React.FC = () => {
     []
   );
 
-  // Load Data
+  // Load Data (tanpa silent fallback ke data dummy agar saldo selalu akurat dari server)
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
+    const hasNarrowFilter = Boolean(
+      (filters.type && filters.type !== "ALL") ||
+        filters.category ||
+        (filters.paymentMethod && filters.paymentMethod !== "ALL") ||
+        filters.search?.trim(),
+    );
+
     try {
-      const [fetchedEntries, fetchedStats] = await Promise.all([
-        getCashflowEntries(filters),
-        getCashflowStats(filters),
-      ]);
+      const fetchedEntries = await getCashflowEntries(filters);
       setEntries(fetchedEntries);
-      setStats(fetchedStats);
+
+      if (hasNarrowFilter) {
+        // Sinkronkan 4 KPI card dengan hasil filter aktif (akun kas / kategori / tipe / pencarian)
+        setStats(computeStatsFromEntries(fetchedEntries));
+      } else {
+        const fetchedStats = await getCashflowStats(filters).catch(() =>
+          computeStatsFromEntries(fetchedEntries),
+        );
+        setStats(fetchedStats);
+      }
     } catch (err: unknown) {
-      console.error("Gagal memuat data cashflow:", err);
-      showToast("Gagal menyinkronkan data cashflow", "error");
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat data cashflow dari server.";
+      setLoadError(msg);
+      setEntries([]);
+      setStats({
+        currentBalance: 0,
+        totalIncome: 0,
+        totalExpense: 0,
+        transactionCount: 0,
+      });
     } finally {
       setLoading(false);
     }
-  }, [filters, showToast]);
+  }, [filters]);
 
   useEffect(() => {
     loadData();
@@ -196,7 +222,7 @@ export const CashflowPage: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
           <nav className="flex items-center gap-1.5 text-xs text-[#71717A] mb-1">
-            <span className="text-[#71717A]">Operasional</span>
+            <span className="text-[#71717A]">Laporan</span>
             <span>&gt;</span>
             <span className="text-[#EC4899] font-medium">Cashflow</span>
           </nav>
@@ -246,6 +272,24 @@ export const CashflowPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadData}
+            className="h-8 text-xs border-rose-300 text-rose-700 hover:bg-rose-100 shrink-0 cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      )}
 
       {/* KPI Stats Cards Grid (Aligned identically with other pages) */}
       <CashflowStatsCards stats={stats} loading={loading} />

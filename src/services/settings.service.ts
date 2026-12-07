@@ -9,7 +9,7 @@ const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
 
-const STORAGE_KEY = "ceciz_admin_settings_v2";
+const STORAGE_KEY = "ceciz_admin_settings_v4";
 
 function toDateOnly(val: unknown, fallback: string): string {
   if (!val) return fallback;
@@ -65,10 +65,26 @@ function mapBackendToAppSettings(raw: Record<string, unknown>, base: AppSettings
 
   return {
     checkoutLinks: {
-      googleFormUrl: String(raw.googleFormUrl ?? base.checkoutLinks.googleFormUrl),
-      shopeeCheckoutUrl: String(raw.shopeeCheckoutUrl ?? base.checkoutLinks.shopeeCheckoutUrl),
-      startDate: toDateOnly(raw.checkoutStartDate, base.checkoutLinks.startDate),
-      endDate: toDateOnly(raw.checkoutEndDate, base.checkoutLinks.endDate),
+      googleFormUrl:
+        "googleFormUrl" in raw
+          ? raw.googleFormUrl != null
+            ? String(raw.googleFormUrl)
+            : ""
+          : base.checkoutLinks.googleFormUrl,
+      shopeeCheckoutUrl:
+        "shopeeCheckoutUrl" in raw
+          ? raw.shopeeCheckoutUrl != null
+            ? String(raw.shopeeCheckoutUrl)
+            : ""
+          : base.checkoutLinks.shopeeCheckoutUrl,
+      startDate:
+        "checkoutStartDate" in raw
+          ? toDateOnly(raw.checkoutStartDate, "")
+          : base.checkoutLinks.startDate,
+      endDate:
+        "checkoutEndDate" in raw
+          ? toDateOnly(raw.checkoutEndDate, "")
+          : base.checkoutLinks.endDate,
       isGoogleFormOpen:
         typeof raw.googleFormOpen === "boolean"
           ? raw.googleFormOpen
@@ -90,25 +106,27 @@ function mapBackendToAppSettings(raw: Record<string, unknown>, base: AppSettings
     },
     penaltyRules: {
       amountPerDay: Number(raw.penaltyPerDay ?? base.penaltyRules.amountPerDay),
-      batchDeadlineDays: raw.deadlineBatchHours
-        ? Math.max(1, Math.round(Number(raw.deadlineBatchHours) / 24))
-        : base.penaltyRules.batchDeadlineDays,
-      taxDeadlineDays: raw.deadlineTaxHours
-        ? Math.max(1, Math.round(Number(raw.deadlineTaxHours) / 24))
-        : base.penaltyRules.taxDeadlineDays,
+      batchDeadlineHours:
+        raw.deadlineBatchHours != null
+          ? Math.max(1, Number(raw.deadlineBatchHours))
+          : base.penaltyRules.batchDeadlineHours,
+      taxDeadlineHours:
+        raw.deadlineTaxHours != null
+          ? Math.max(1, Number(raw.deadlineTaxHours))
+          : base.penaltyRules.taxDeadlineHours,
     },
     taxRate: {
-      chPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.chPcTax),
+      chThJpPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.chThJpPcTax),
       krPcTax: Number(raw.taxRatePcKr ?? base.taxRate.krPcTax),
-      thPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.thPcTax),
-      jpPcTax: Number(raw.taxRatePcChThJp ?? base.taxRate.jpPcTax),
-      nonPcPerGram: Number(raw.taxRateNonPcPerGram ?? base.taxRate.nonPcPerGram),
+      nonPcPerGram:
+        "taxRateNonPcPerGram" in raw
+          ? raw.taxRateNonPcPerGram != null
+            ? Number(raw.taxRateNonPcPerGram)
+            : null
+          : base.taxRate.nonPcPerGram,
     },
     storage: {
       maxDurationDays: Number(raw.maxStorageDays ?? base.storage.maxDurationDays),
-    },
-    csContact: {
-      csContact: raw.csContact != null ? String(raw.csContact) : base.csContact.csContact,
     },
   };
 }
@@ -116,13 +134,12 @@ function mapBackendToAppSettings(raw: Record<string, unknown>, base: AppSettings
 function mapSectionToBackendPayload<K extends keyof AppSettings>(
   section: K,
   data: AppSettings[K],
-  prevSettings?: AppSettings,
 ): Record<string, unknown> {
   if (section === "checkoutLinks") {
     const d = data as AppSettings["checkoutLinks"];
     return {
-      googleFormUrl: d.googleFormUrl,
-      shopeeCheckoutUrl: d.shopeeCheckoutUrl,
+      googleFormUrl: d.googleFormUrl.trim() || null,
+      shopeeCheckoutUrl: d.shopeeCheckoutUrl.trim() || null,
       checkoutStartDate: d.startDate || null,
       checkoutEndDate: d.endDate || null,
       googleFormOpen: d.isGoogleFormOpen,
@@ -154,21 +171,14 @@ function mapSectionToBackendPayload<K extends keyof AppSettings>(
     const d = data as AppSettings["penaltyRules"];
     return {
       penaltyPerDay: d.amountPerDay,
-      deadlineBatchHours: d.batchDeadlineDays * 24,
-      deadlineTaxHours: d.taxDeadlineDays * 24,
+      deadlineBatchHours: d.batchDeadlineHours,
+      deadlineTaxHours: d.taxDeadlineHours,
     };
   }
   if (section === "taxRate") {
     const d = data as AppSettings["taxRate"];
-    const prev = prevSettings?.taxRate;
-    const sharedChThJp =
-      prev && d.thPcTax !== prev.thPcTax && d.chPcTax === prev.chPcTax
-        ? d.thPcTax
-        : prev && d.jpPcTax !== prev.jpPcTax && d.chPcTax === prev.chPcTax
-          ? d.jpPcTax
-          : d.chPcTax;
     return {
-      taxRatePcChThJp: sharedChThJp,
+      taxRatePcChThJp: d.chThJpPcTax,
       taxRatePcKr: d.krPcTax,
       taxRateNonPcPerGram: d.nonPcPerGram,
     };
@@ -176,10 +186,6 @@ function mapSectionToBackendPayload<K extends keyof AppSettings>(
   if (section === "storage") {
     const d = data as AppSettings["storage"];
     return { maxStorageDays: d.maxDurationDays };
-  }
-  if (section === "csContact") {
-    const d = data as AppSettings["csContact"];
-    return { csContact: d.csContact.trim() || null };
   }
   return {};
 }
@@ -248,8 +254,7 @@ class SettingsService {
     section: K,
     data: AppSettings[K],
   ): Promise<AppSettings> {
-    const prevSettings = this.settings;
-    const payload = mapSectionToBackendPayload(section, data, prevSettings);
+    const payload = mapSectionToBackendPayload(section, data);
     const res = await fetch(`${BASE_URL}/api/v1/admin/settings`, {
       method: "PATCH",
       credentials: "include",
@@ -291,25 +296,34 @@ class SettingsService {
   }
 
   async resetToDefaultAsync(): Promise<AppSettings> {
-    this.settings = { ...DEFAULT_SETTINGS };
+    const res = await fetch(`${BASE_URL}/api/v1/admin/settings/reset`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal mereset pengaturan ke default (HTTP ${res.status})`,
+      );
+    }
+
     try {
       localStorage.removeItem(STORAGE_KEY);
-      const res = await fetch(`${BASE_URL}/api/v1/admin/settings/reset`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const raw = json?.data || json;
-        if (raw && typeof raw === "object") {
-          this.settings = mapBackendToAppSettings(raw, DEFAULT_SETTINGS);
-          this.persistLocal();
-        }
-      }
     } catch {
       // Ignore
     }
+
+    const raw = json?.data || json;
+    if (raw && typeof raw === "object") {
+      this.settings = mapBackendToAppSettings(raw, DEFAULT_SETTINGS);
+    } else {
+      this.settings = { ...DEFAULT_SETTINGS };
+    }
+    this.persistLocal();
     return { ...this.settings };
   }
 

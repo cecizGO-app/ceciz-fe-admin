@@ -9,7 +9,6 @@ import {
   PenaltyRulesCard,
   TaxRateCard,
   StorageDurationCard,
-  CsContactCard,
 } from "@/components/settings";
 import { settingsService } from "@/services/settings.service";
 import type {
@@ -21,7 +20,6 @@ import type {
   PenaltyRulesSettings,
   TaxRateSettings,
   StorageSettings,
-  CsContactSettings,
 } from "@/types/settings";
 
 export const SettingsPage: React.FC = () => {
@@ -65,74 +63,140 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleSaveCheckout = () =>
-    saveSection(
+  const handleSaveCheckout = () => {
+    const { googleFormUrl, shopeeCheckoutUrl, startDate, endDate, isGoogleFormOpen, isShopeeOpen } =
+      settings.checkoutLinks;
+    if (startDate && endDate && endDate < startDate) {
+      showToast("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.", "error");
+      return;
+    }
+    if (isGoogleFormOpen && !googleFormUrl.trim()) {
+      showToast("Isi Link Google Form terlebih dahulu sebelum membukanya.", "error");
+      return;
+    }
+    if (isShopeeOpen && !shopeeCheckoutUrl.trim()) {
+      showToast("Isi Link checkout Shopee terlebih dahulu sebelum membukanya.", "error");
+      return;
+    }
+    void saveSection(
       "checkout",
       "checkoutLinks",
       settings.checkoutLinks,
       "Link checkout buyer berhasil disimpan & diterapkan!",
     );
+  };
 
-  const handleSaveFeeNyelem = () =>
-    saveSection(
+  const handleSaveFeeNyelem = () => {
+    if (!Number.isFinite(settings.feeNyelem.defaultFeePerPc) || settings.feeNyelem.defaultFeePerPc < 0) {
+      showToast("Fee nyelem tidak boleh bernilai negatif.", "error");
+      return;
+    }
+    void saveSection(
       "feeNyelem",
       "feeNyelem",
       settings.feeNyelem,
       "Fee nyelem berhasil disimpan ke server!",
     );
+  };
 
-  const handleSaveDailyRates = () =>
-    saveSection(
+  const handleSaveDailyRates = () => {
+    const { yuan, won, baht, yen } = settings.dailyRates;
+    if (yuan <= 0 || won <= 0 || baht <= 0 || yen <= 0) {
+      showToast("Semua kurs harian (CH, KR, TH, JP) harus lebih dari 0.", "error");
+      return;
+    }
+    void saveSection(
       "dailyRates",
       "dailyRates",
       settings.dailyRates,
       "Rate harian berhasil disimpan ke server!",
     );
+  };
 
-  const handleSaveFeeRekap = () =>
-    saveSection(
+  const handleSaveFeeRekap = () => {
+    if (settings.feeRekap.tiers.some((t) => !Number.isFinite(t.fee) || t.fee < 0)) {
+      showToast("Tarif fee rekap tidak boleh bernilai negatif.", "error");
+      return;
+    }
+    void saveSection(
       "feeRekap",
       "feeRekap",
       settings.feeRekap,
       "Tier fee rekap berhasil disimpan ke server!",
     );
+  };
 
-  const handleSavePenaltyRules = () =>
-    saveSection(
+  const handleSavePenaltyRules = () => {
+    const { amountPerDay, batchDeadlineHours, taxDeadlineHours } = settings.penaltyRules;
+    if (!Number.isFinite(amountPerDay) || amountPerDay < 0) {
+      showToast("Denda per hari tidak boleh bernilai negatif.", "error");
+      return;
+    }
+    if (!Number.isInteger(batchDeadlineHours) || batchDeadlineHours < 1) {
+      showToast("Batch deadline harus berupa angka bulat minimal 1 jam.", "error");
+      return;
+    }
+    if (!Number.isInteger(taxDeadlineHours) || taxDeadlineHours < 1) {
+      showToast("Tax deadline harus berupa angka bulat minimal 1 jam.", "error");
+      return;
+    }
+    void saveSection(
       "penaltyRules",
       "penaltyRules",
       settings.penaltyRules,
       "Penalty rules berhasil disimpan ke server!",
     );
+  };
 
-  const handleSaveTaxRate = () =>
-    saveSection(
+  const handleSaveTaxRate = () => {
+    const { chThJpPcTax, krPcTax, nonPcPerGram } = settings.taxRate;
+    if (chThJpPcTax < 0 || krPcTax < 0 || (nonPcPerGram != null && nonPcPerGram < 0)) {
+      showToast("Rate tax tidak boleh bernilai negatif.", "error");
+      return;
+    }
+    void saveSection(
       "taxRate",
       "taxRate",
       settings.taxRate,
       "Tax rate (per gram & per PC) berhasil disimpan ke server!",
     );
+  };
 
-  const handleSaveStorage = () =>
-    saveSection(
+  const handleSaveStorage = () => {
+    const { maxDurationDays } = settings.storage;
+    if (!Number.isInteger(maxDurationDays) || maxDurationDays < 1) {
+      showToast("Maximum storage duration harus berupa angka bulat minimal 1 hari.", "error");
+      return;
+    }
+    void saveSection(
       "storage",
       "storage",
       settings.storage,
       "Maximum storage duration berhasil disimpan ke server!",
     );
-
-  const handleSaveCsContact = () =>
-    saveSection(
-      "csContact",
-      "csContact",
-      settings.csContact,
-      "Kontak Admin / CS berhasil disimpan ke server!",
-    );
+  };
 
   const handleResetDefaults = async () => {
-    const defaultData = await settingsService.resetToDefaultAsync();
-    setSettings(defaultData);
-    showToast("Semua pengaturan dikembalikan ke default.");
+    const confirmed = window.confirm(
+      "Reset semua pengaturan ke nilai default? Kurs harian, fee, penalty rules, tax rate, batas penyimpanan, dan link checkout saat ini akan dikembalikan ke default.",
+    );
+    if (!confirmed) return;
+
+    setSavingSection("reset");
+    try {
+      const defaultData = await settingsService.resetToDefaultAsync();
+      setSettings(defaultData);
+      showToast("Semua pengaturan dikembalikan ke default.", "success");
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Gagal mereset pengaturan ke server.",
+        "error",
+      );
+    } finally {
+      setSavingSection(null);
+    }
   };
 
   return (
@@ -176,6 +240,7 @@ export const SettingsPage: React.FC = () => {
           variant="outline"
           size="sm"
           onClick={handleResetDefaults}
+          disabled={savingSection === "reset"}
           className="h-10 sm:h-11 px-3.5 rounded-[12px] text-xs font-semibold border-[#FBCFE8] bg-white hover:bg-[#FFF5FA] hover:text-[#EC4899] shadow-2xs self-start sm:self-auto cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5 mr-1.5 text-[#71717A]" />
@@ -271,19 +336,6 @@ export const SettingsPage: React.FC = () => {
           }
           onSave={handleSaveStorage}
           isSaving={savingSection === "storage"}
-        />
-
-        {/* Row 4: Kontak Admin / CS */}
-        <CsContactCard
-          data={settings.csContact}
-          onChange={(patch: Partial<CsContactSettings>) =>
-            setSettings((prev) => ({
-              ...prev,
-              csContact: { ...prev.csContact, ...patch },
-            }))
-          }
-          onSave={handleSaveCsContact}
-          isSaving={savingSection === "csContact"}
         />
       </div>
     </div>

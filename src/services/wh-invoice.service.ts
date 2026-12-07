@@ -40,14 +40,39 @@ function normalizeWhInvoice(raw: Record<string, unknown>): WhInvoiceRecord {
       ? (raw.allocatedAmount as Record<string, number>)
       : {};
 
-  const allocations: WhInvoiceAllocation[] = Array.isArray(raw.allocations)
-    ? (raw.allocations as Array<Record<string, unknown>>).map((a) => ({
-        batchId: String(a.batchId ?? ""),
-        batchCode: String(a.batchCode ?? a.batchId ?? "-"),
-        pcs: Number(a.pcs ?? 0),
-        ratio: Number(a.ratio ?? 0),
-        allocatedAmount: Number(a.allocatedAmount ?? 0),
-      }))
+  const rawAllocList = Array.isArray(raw.allocations)
+    ? (raw.allocations as Array<Record<string, unknown>>)
+    : Array.isArray(raw.allocationDetail)
+      ? (raw.allocationDetail as Array<Record<string, unknown>>)
+      : null;
+
+  const grandTotalPcs = rawAllocList
+    ? rawAllocList.reduce(
+        (sum, a) => sum + Number(a.pcs ?? a.totalPcs ?? 0),
+        0,
+      )
+    : 0;
+
+  const allocations: WhInvoiceAllocation[] = rawAllocList
+    ? rawAllocList.map((a) => {
+        const pcs = Number(a.pcs ?? a.totalPcs ?? 0);
+        const explicitRatio = Number(a.ratio ?? 0);
+        const computedRatio =
+          explicitRatio > 0
+            ? explicitRatio
+            : grandTotalPcs > 0
+              ? pcs / grandTotalPcs
+              : rawAllocList.length > 0
+                ? 1 / rawAllocList.length
+                : 0;
+        return {
+          batchId: String(a.batchId ?? ""),
+          batchCode: String(a.batchCode ?? a.batchId ?? "-"),
+          pcs,
+          ratio: computedRatio,
+          allocatedAmount: Number(a.allocatedAmount ?? 0),
+        };
+      })
     : coveredBatchIds.map((bId) => ({
         batchId: bId,
         batchCode: bId,

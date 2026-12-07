@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Trash2,
   ArrowRightLeft,
-  FilePlus2,
   CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,9 +27,9 @@ import type { BatchItem, BatchStatus } from "@/types/batch";
 
 interface BatchRowActionsProps {
   batch: BatchItem;
+  isOwner?: boolean;
   onEdit?: (batchId: string) => void;
   onCalculate: (batch: BatchItem) => void;
-  onGenerateInvoice?: (batch: BatchItem) => void;
   onOperSlot?: (batch: BatchItem) => void;
   onToggleDoneLaba?: (batch: BatchItem) => void;
   onCopy: (batch: BatchItem) => void;
@@ -41,9 +40,9 @@ interface BatchRowActionsProps {
 
 export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
   batch,
+  isOwner = true,
   onEdit,
   onCalculate,
-  onGenerateInvoice,
   onOperSlot,
   onToggleDoneLaba,
   onCopy,
@@ -73,25 +72,17 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
           <span>Edit Batch</span>
         </DropdownMenuItem>
 
-        <DropdownMenuItem
-          onClick={() => onCalculate(batch)}
-          className="gap-2.5 cursor-pointer text-[#18181B] hover:text-[#EC4899]"
-        >
-          <Calculator className="w-4 h-4 text-[#EC4899]" />
-          <span className="font-medium">Hitung Internal Calculation</span>
-        </DropdownMenuItem>
-
-        {onGenerateInvoice && (
+        {isOwner && (
           <DropdownMenuItem
-            onClick={() => onGenerateInvoice(batch)}
+            onClick={() => onCalculate(batch)}
             className="gap-2.5 cursor-pointer text-[#18181B] hover:text-[#EC4899]"
           >
-            <FilePlus2 className="w-4 h-4 text-sky-600" />
-            <span className="font-medium">Buat Tagihan Batch</span>
+            <Calculator className="w-4 h-4 text-[#EC4899]" />
+            <span className="font-medium">Hitung Internal Calculation</span>
           </DropdownMenuItem>
         )}
 
-        {onOperSlot && (
+        {isOwner && onOperSlot && (
           <DropdownMenuItem
             onClick={() => onOperSlot(batch)}
             className="gap-2.5 cursor-pointer text-[#18181B] hover:text-[#EC4899]"
@@ -101,7 +92,7 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
           </DropdownMenuItem>
         )}
 
-        {onToggleDoneLaba && (
+        {isOwner && onToggleDoneLaba && (
           <DropdownMenuItem
             onClick={() => onToggleDoneLaba(batch)}
             className="gap-2.5 cursor-pointer text-[#18181B] hover:text-emerald-700"
@@ -165,26 +156,30 @@ export const BatchRowActions: React.FC<BatchRowActionsProps> = ({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <DropdownMenuSeparator />
+        {isOwner && (
+          <>
+            <DropdownMenuSeparator />
 
-        <DropdownMenuItem
-          onClick={() => onToggleHide(batch.id)}
-          className="gap-2.5 cursor-pointer text-[#71717A] hover:text-[#EC4899]"
-        >
-          {batch.isHidden ? (
-            <>
-              <Eye className="w-4 h-4" />
-              <span>Tampilkan Batch</span>
-            </>
-          ) : (
-            <>
-              <EyeOff className="w-4 h-4" />
-              <span>Sembunyikan Batch</span>
-            </>
-          )}
-        </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => onToggleHide(batch.id)}
+              className="gap-2.5 cursor-pointer text-[#71717A] hover:text-[#EC4899]"
+            >
+              {batch.isHidden ? (
+                <>
+                  <Eye className="w-4 h-4" />
+                  <span>Tampilkan Batch</span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-4 h-4" />
+                  <span>Sembunyikan Batch</span>
+                </>
+              )}
+            </DropdownMenuItem>
+          </>
+        )}
 
-        {onDelete && (
+        {isOwner && onDelete && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem

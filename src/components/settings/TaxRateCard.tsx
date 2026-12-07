@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { TaxRateSettings } from "@/types/settings";
 
 interface TaxRateCardProps {
@@ -33,7 +33,7 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
             Tax Rate
           </CardTitle>
           <CardDescription className="text-xs text-[#71717A]">
-            Country and weight references without prototype formulas.
+            Default PC tax rates by country group and Non-PC rate per gram.
           </CardDescription>
         </CardHeader>
 
@@ -41,22 +41,22 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                CH · PC tax
+                CH / TH / JP · PC tax
               </Label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
                   min={0}
-                  value={data.chPcTax || ""}
-                  onChange={(e) =>
-                    onChange({ chPcTax: Number(e.target.value) || 0 })
-                  }
-                  placeholder="18.000"
-                  className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
+                  value={data.chThJpPcTax}
+                  onValueChange={(val) => onChange({ chThJpPcTax: val ?? 0 })}
+                  placeholder="7.000"
+                  className="pl-9 pr-12 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
+                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
+                  / pc
+                </span>
               </div>
             </div>
 
@@ -68,60 +68,16 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
                   min={0}
-                  value={data.krPcTax || ""}
-                  onChange={(e) =>
-                    onChange({ krPcTax: Number(e.target.value) || 0 })
-                  }
-                  placeholder="20.000"
-                  className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
+                  value={data.krPcTax}
+                  onValueChange={(val) => onChange({ krPcTax: val ?? 0 })}
+                  placeholder="6.000"
+                  className="pl-9 pr-12 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                TH · PC tax
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
-                  Rp
+                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
+                  / pc
                 </span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={data.thPcTax || ""}
-                  onChange={(e) =>
-                    onChange({ thPcTax: Number(e.target.value) || 0 })
-                  }
-                  placeholder="16.000"
-                  className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                JP · PC tax
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
-                  Rp
-                </span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={data.jpPcTax || ""}
-                  onChange={(e) =>
-                    onChange({ jpPcTax: Number(e.target.value) || 0 })
-                  }
-                  placeholder="22.000"
-                  className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
-                />
               </div>
             </div>
           </div>
@@ -134,27 +90,31 @@ export const TaxRateCard: React.FC<TaxRateCardProps> = ({
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                 Rp
               </span>
-              <Input
-                type="number"
+              <NumericInput
                 min={0}
-                value={data.nonPcPerGram || ""}
-                onChange={(e) =>
-                  onChange({ nonPcPerGram: Number(e.target.value) || 0 })
-                }
-                placeholder="85"
+                allowNull
+                value={data.nonPcPerGram}
+                onValueChange={(val) => onChange({ nonPcPerGram: val })}
+                placeholder="Belum ditetapkan"
                 className="pl-9 pr-16 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
                 / gram
               </span>
             </div>
-            <p className="text-[11px] text-[#71717A] mt-1">
-              Setara{" "}
-              <strong className="text-[#18181B]">
-                Rp {((data.nonPcPerGram || 0) * 1000).toLocaleString("id-ID")} / kg
-              </strong>{" "}
-              (untuk doll, album, lightstick, dll.)
-            </p>
+            {data.nonPcPerGram != null ? (
+              <p className="text-[11px] text-[#71717A] mt-1">
+                Setara{" "}
+                <strong className="text-[#18181B]">
+                  Rp {(data.nonPcPerGram * 1000).toLocaleString("id-ID")} / kg
+                </strong>{" "}
+                (untuk doll, album, lightstick, dll.)
+              </p>
+            ) : (
+              <p className="text-[11px] text-[#71717A] mt-1">
+                Belum ditetapkan — isi tarif per gram saat sudah final (untuk doll, album, lightstick, dll.).
+              </p>
+            )}
           </div>
         </CardContent>
       </div>

@@ -23,6 +23,7 @@ export interface BatchItemRef {
   qty: number;
   isPhotocard: boolean;
   itemTax: number;
+  rateTax?: number;
   weightGrams?: number;
 }
 
@@ -39,11 +40,13 @@ export interface TaxInvoiceItem {
   itemSummary?: string;
   totalAmount: number;
   penaltyAmount: number;
+  daysLate?: number;
   penaltyWaived: boolean;
   penaltyWaiveReason?: string;
   deadline: string; // e.g. "25 Sep 2026"
   rawDeadline: string; // ISO date for late calculations
   maxCheckoutDate: string; // e.g. "24 Nov 2026" (H+60)
+  rawMaxCheckoutDate?: string; // ISO date for editing maxCheckoutDate
   period: string; // "TAGIHAN TAX 2"
   periodMonth: string; // "September 2026"
   hasProof: boolean;

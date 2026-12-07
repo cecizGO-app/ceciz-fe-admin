@@ -16,6 +16,7 @@ export interface ModulePermissionRow {
   edit: boolean;
   delete: boolean;
   isOwnerOnly?: boolean;
+  lockedFields?: ("view" | "create" | "edit" | "delete")[];
 }
 
 export interface RolePermissionMatrix {

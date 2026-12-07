@@ -35,6 +35,7 @@ export interface AdminInvoiceItem {
   totalDue: number;
   deadlinePayment: string;
   status: AdminInvoiceStatus;
+  source?: "BATCH" | "PO_ALBUM";
   createdAt: string;
 }
 

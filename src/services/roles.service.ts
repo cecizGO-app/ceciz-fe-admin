@@ -8,8 +8,8 @@ const BASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
   "https://ceciz-backend.vercel.app";
 
-const USERS_STORAGE_KEY = "ceciz_admin_staff_users_v3";
-const STAFF_PERMS_KEY = "ceciz_admin_perms_staff_v3";
+const USERS_STORAGE_KEY = "ceciz_admin_staff_users_v4";
+const STAFF_PERMS_KEY = "ceciz_admin_perms_staff_v4";
 
 function toInitials(name: string): string {
   return (
@@ -46,12 +46,26 @@ function mapBackendStaffToFrontend(raw: Record<string, unknown>): StaffUser {
   };
 }
 
+function sanitizePermissionRow(row: ModulePermissionRow): ModulePermissionRow {
+  if (row.isOwnerOnly) {
+    return { ...row, view: false, create: false, edit: false, delete: false };
+  }
+  const locked = new Set(row.lockedFields ?? []);
+  return {
+    ...row,
+    view: locked.has("view") ? false : row.view,
+    create: locked.has("create") ? false : row.create,
+    edit: locked.has("edit") ? false : row.edit,
+    delete: locked.has("delete") ? false : row.delete,
+  };
+}
+
 function mergeBackendPermissions(
   defaults: ModulePermissionRow[],
   rawPermMap?: Record<string, unknown>,
 ): ModulePermissionRow[] {
   if (!rawPermMap || typeof rawPermMap !== "object") {
-    return defaults.map((r) => ({ ...r }));
+    return defaults.map((r) => sanitizePermissionRow({ ...r }));
   }
 
   // Backward-compatible alias lookup
@@ -59,6 +73,7 @@ function mergeBackendPermissions(
     paymentVerification: ["paymentVerification", "verification"],
     approvalBuyer: ["approvalBuyer", "approval"],
     poAlbum: ["poAlbum", "poCo", "po_co"],
+    invoices: ["invoices", "rekapanJajan"],
     whInvoices: ["whInvoices", "tagihanPc"],
   };
 
@@ -75,14 +90,14 @@ function mergeBackendPermissions(
         break;
       }
     }
-    if (!entry) return { ...row };
-    return {
+    if (!entry) return sanitizePermissionRow({ ...row });
+    return sanitizePermissionRow({
       ...row,
       view: entry.view !== undefined ? Boolean(entry.view) : row.view,
       create: entry.create !== undefined ? Boolean(entry.create) : row.create,
       edit: entry.edit !== undefined ? Boolean(entry.edit) : row.edit,
       delete: entry.delete !== undefined ? Boolean(entry.delete) : row.delete,
-    };
+    });
   });
 }
 
@@ -125,14 +140,14 @@ class RolesService {
           if (def.isOwnerOnly) return { ...def };
           const found = parsed.find((p) => p.moduleId === def.moduleId);
           return found
-            ? {
+            ? sanitizePermissionRow({
                 ...def,
                 view: found.view,
                 create: found.create,
                 edit: found.edit,
                 delete: found.delete,
-              }
-            : { ...def };
+              })
+            : sanitizePermissionRow({ ...def });
         });
       }
     } catch {
@@ -309,21 +324,20 @@ class RolesService {
     return [...this.staffPermissions];
   }
 
-  hasStaffAccess(moduleId: string): boolean {
+  hasStaffAccess(
+    moduleId: string,
+    action: "view" | "create" | "edit" | "delete" = "view",
+  ): boolean {
     const row = this.staffPermissions.find((p) => p.moduleId === moduleId);
-    if (!row) return false;
-    return !row.isOwnerOnly && row.view;
+    if (!row || row.isOwnerOnly) return false;
+    return Boolean(row[action]);
   }
 
   async savePermissionsAsync(
     updated: ModulePermissionRow[],
   ): Promise<ModulePermissionRow[]> {
-    // Pastikan modul Owner-Only tidak pernah bisa di-enable untuk Staff
-    const sanitized = updated.map((row) =>
-      row.isOwnerOnly
-        ? { ...row, view: false, create: false, edit: false, delete: false }
-        : row,
-    );
+    // Pastikan modul Owner-Only & kolom terkunci tidak pernah bisa di-enable untuk Staff
+    const sanitized = updated.map((row) => sanitizePermissionRow(row));
 
     const permMap: Record<
       string,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X, Check, Trash2 } from "lucide-react";
+import { X, Check, Trash2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -50,8 +50,38 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
   trackingStatusList,
 }) => {
   const [d, setD] = useState(order);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const set = <K extends keyof PoAlbumOrder>(k: K, v: PoAlbumOrder[K]) =>
     setD((x) => ({ ...x, [k]: v }));
+
+  const safeQty = Math.max(1, d.qty || 1);
+  const computedTotal = d.harga > 0 ? d.harga * safeQty : d.dp + d.fp;
+  const dpPlusFp = d.dp + d.fp;
+  const hasTotalMismatch = d.fp > 0 && d.harga > 0 && dpPlusFp !== computedTotal;
+
+  const handleSaveClick = async () => {
+    if (isSaving || isDeleting) return;
+    setIsSaving(true);
+    try {
+      await onSave({
+        ...d,
+        qty: safeQty,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteClick = async () => {
+    if (!onDelete || isSaving || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDelete(order.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -112,10 +142,10 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
             <div className="flex items-end justify-between gap-3 border-t border-border/60 pt-3">
               <div>
                 <p className="text-[11px] uppercase tracking-wider text-ink-2 font-bold">
-                  Total Harga
+                  Total Harga ({safeQty} pcs)
                 </p>
                 <p className="text-2xl font-extrabold text-ink tabular-nums mt-0.5">
-                  {rp(d.harga > 0 ? d.harga * d.qty : d.dp + d.fp)}
+                  {rp(computedTotal)}
                 </p>
               </div>
               <span
@@ -127,6 +157,48 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
                 {PO_TRACKING_LABELS[d.trackingStatus] || d.trackingStatus}
               </span>
             </div>
+            <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-3">
+              <div>
+                <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
+                  Jumlah (Qty)
+                </label>
+                <Input
+                  inputMode="numeric"
+                  value={d.qty ? String(d.qty) : ""}
+                  onChange={(e) =>
+                    set("qty", Math.max(1, Number(money(e.target.value)) || 1))
+                  }
+                  className="h-9 rounded-control border-border bg-surface text-xs font-semibold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-ink-2 tracking-wider uppercase block mb-1.5">
+                  Harga Satuan
+                </label>
+                <Input
+                  inputMode="numeric"
+                  value={fmtMoney(String(d.harga))}
+                  onChange={(e) =>
+                    set("harga", Number(money(e.target.value) || 0))
+                  }
+                  className="h-9 rounded-control border-border bg-surface text-xs font-semibold tabular-nums"
+                />
+              </div>
+            </div>
+            {hasTotalMismatch && (
+              <div className="flex items-center justify-between gap-2 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                <span>
+                  DP + FP = <strong>{rp(dpPlusFp)}</strong> (berbeda dari Total Harga).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => set("harga", Math.round(dpPlusFp / safeQty))}
+                  className="font-bold text-[#EC4899] hover:underline shrink-0 cursor-pointer"
+                >
+                  Samakan
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Section Down Payment (DP) */}
@@ -284,11 +356,16 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onDelete(order.id)}
+              disabled={isSaving || isDeleting}
+              onClick={handleDeleteClick}
               className="h-10 px-3 rounded-control text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold cursor-pointer"
             >
-              <Trash2 className="w-4 h-4 mr-1" />
-              Hapus
+              {isDeleting ? (
+                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+              ) : (
+                <Trash2 className="w-4 h-4 mr-1" />
+              )}
+              {isDeleting ? "Menghapus..." : "Hapus"}
             </Button>
           ) : (
             <span />
@@ -297,19 +374,30 @@ export const PoAlbumEditDrawer: React.FC<PoAlbumEditDrawerProps> = ({
             <Button
               variant="ghost"
               size="sm"
+              disabled={isSaving || isDeleting}
               onClick={onClose}
-              className="h-10 px-4 rounded-control text-ink-2 hover:text-ink"
+              className="h-10 px-4 rounded-control text-ink-2 hover:text-ink cursor-pointer"
             >
               Batal
             </Button>
             <Button
               variant="default"
               size="sm"
-              onClick={() => onSave(d)}
-              className="h-10 px-5 rounded-control text-white cursor-pointer"
+              disabled={isSaving || isDeleting}
+              onClick={handleSaveClick}
+              className="h-10 px-5 rounded-control text-white cursor-pointer gap-1.5"
             >
-              <Check className="w-4 h-4" />
-              <span>Simpan Perubahan</span>
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Menyimpan...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Simpan Perubahan</span>
+                </>
+              )}
             </Button>
           </div>
         </div>

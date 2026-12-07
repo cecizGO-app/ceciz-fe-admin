@@ -13,6 +13,7 @@ export interface BackendTrackingBatchItem {
   buyer?: {
     id: string;
     name: string;
+    dnLine?: string | null;
     idLine?: string | null;
     contact?: string | null;
   } | null;
@@ -59,12 +60,13 @@ export interface GetTrackingParams {
 export interface UpdateTrackingInput {
   trackingStatus?: string;
   resiNumber?: string[];
-  whName?: string;
-  boxNo?: string;
-  description?: string;
+  whName?: string | null;
+  boxNo?: string | null;
+  description?: string | null;
   checkedOut?: boolean;
   uploadedToAlbum?: boolean;
-  notes?: string;
+  notes?: string | null;
+  isArchived?: boolean;
 }
 
 /**
@@ -115,47 +117,21 @@ export function mapFrontendStageToBackend(stage: Stage | string): string {
   }
 }
 
-const KNOWN_BUYERS_MAP: Record<string, { name: string; username: string }> = {
-  b_01: { name: "Nadia Putri", username: "@b_01" },
-  b_02: { name: "Raka Mahendra", username: "@b_02" },
-  b_03: { name: "Alya Rahman", username: "@b_03" },
-  b_04: { name: "Dimas Anggara", username: "@b_04" },
-  b_05: { name: "Siti Rahma", username: "@b_05" },
-  "b-01": { name: "Nadia Putri", username: "@b_01" },
-  "b-02": { name: "Raka Mahendra", username: "@b_02" },
-  "b-03": { name: "Alya Rahman", username: "@b_03" },
-  "b-04": { name: "Dimas Anggara", username: "@b_04" },
-  "b-05": { name: "Siti Rahma", username: "@b_05" },
-};
-
 function resolveBuyerNameAndUsername(
   rawId?: string,
   rawName?: string | null,
   rawIdLine?: string | null,
 ): { name: string; username: string } {
   const lowerId = (rawId || "").toLowerCase().trim();
-  const lowerName = (rawName || "").toLowerCase().trim();
+  const name = rawName?.trim() || rawId || "Buyer";
 
-  // 1. Cek dari ID known mapping (b_01, b_02, etc.)
-  if (KNOWN_BUYERS_MAP[lowerId]) {
-    return KNOWN_BUYERS_MAP[lowerId];
-  }
-  if (KNOWN_BUYERS_MAP[lowerName]) {
-    return KNOWN_BUYERS_MAP[lowerName];
-  }
-
-  // 2. Resolve nama asli
-  let name = rawName?.trim() || "";
-  if (!name || /^b[-_]0\d$/i.test(name)) {
-    name = rawId || "Buyer";
-  }
-
-  // 3. Resolve username/handle
   let username = "";
-  if (lowerId && /^b[-_]0\d$/i.test(lowerId)) {
-    username = `@${lowerId.replace("-", "_")}`;
-  } else if (rawIdLine && !rawIdLine.includes("@buyer.ceciz")) {
-    username = rawIdLine.startsWith("@") ? rawIdLine : `@${rawIdLine}`;
+  const cleanLine = rawIdLine?.trim() || "";
+  const isPhoneLike = /^(?:\+?62|0)?\d{8,15}$/.test(
+    cleanLine.replace(/^@/, "").replace(/[\s\-()]/g, ""),
+  );
+  if (cleanLine && !cleanLine.includes("@buyer.ceciz") && !isPhoneLike) {
+    username = cleanLine.startsWith("@") ? cleanLine : `@${cleanLine}`;
   } else if (name && name !== "Buyer") {
     username = `@${name.toLowerCase().replace(/\s+/g, "")}`;
   } else {
@@ -202,7 +178,7 @@ export function mapBackendTrackingToPkg(
 
   for (const it of items) {
     const rawId = it.buyerId || it.buyer?.id || "";
-    const rawName = it.buyer?.name || it.buyerName || rawId;
+    const rawName = it.buyer?.dnLine || it.buyer?.name || it.buyerName || rawId;
     const rawLine = it.buyer?.idLine;
 
     const { name, username } = resolveBuyerNameAndUsername(rawId, rawName, rawLine);
@@ -317,35 +293,57 @@ export async function getTrackingStatsApi(): Promise<BackendTrackingStats> {
 export async function getAllTrackingApi(
   params?: GetTrackingParams,
 ): Promise<BackendTracking[]> {
-  const url = new URL(`${BASE_URL}/api/v1/admin/tracking`);
+  const fetchPage = async (pageNum: number) => {
+    const url = new URL(`${BASE_URL}/api/v1/admin/tracking`);
+    url.searchParams.set("limit", "100");
+    url.searchParams.set("page", String(pageNum));
 
-  if (params?.countryCode && params.countryCode !== "Semua Negara")
-    url.searchParams.set("countryCode", params.countryCode);
-  if (params?.trackingStatus && params.trackingStatus !== "Semua Status")
-    url.searchParams.set("trackingStatus", params.trackingStatus);
-  if (params?.whName && params.whName !== "Semua Warehouse")
-    url.searchParams.set("whName", params.whName);
-  if (params?.search) url.searchParams.set("search", params.search);
+    if (params?.countryCode && params.countryCode !== "Semua Negara")
+      url.searchParams.set("countryCode", params.countryCode);
+    if (params?.trackingStatus && params.trackingStatus !== "Semua Status")
+      url.searchParams.set("trackingStatus", params.trackingStatus);
+    if (params?.whName && params.whName !== "Semua Warehouse")
+      url.searchParams.set("whName", params.whName);
+    if (params?.search) url.searchParams.set("search", params.search);
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
+    const res = await fetch(url.toString(), {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
 
-  const json = await res.json().catch(() => null);
+    const json = await res.json().catch(() => null);
 
-  if (!res.ok) {
-    throw new Error(
-      json?.error?.message ||
-        json?.message ||
-        "Gagal memuat data tracking logistik dari server",
-    );
-  }
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          "Gagal memuat data tracking logistik dari server",
+      );
+    }
 
-  return Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+    const list: BackendTracking[] = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json)
+        ? json
+        : [];
+    const totalPages = Number(json?.meta?.totalPages ?? json?.pagination?.totalPages ?? 1);
+    return {
+      items: list,
+      totalPages: Math.max(1, totalPages),
+    };
+  };
+
+  const first = await fetchPage(1);
+  if (first.totalPages <= 1) return first.items;
+
+  const maxPages = Math.min(first.totalPages, 10);
+  const rest = await Promise.all(
+    Array.from({ length: maxPages - 1 }, (_, i) => fetchPage(i + 2)),
+  );
+  return [first.items, ...rest.map((r) => r.items)].flat();
 }
 
 /**

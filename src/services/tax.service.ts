@@ -1,3 +1,4 @@
+import { settingsService } from "@/services/settings.service";
 import type {
   BatchItemRef,
   CountryCode,
@@ -120,6 +121,18 @@ function normalizeTaxInvoice(raw: Record<string, unknown>): BackendTaxInvoiceWit
       qty: Number(it.qty ?? it.pcs ?? 1),
       isPhotocard: String(it.category ?? "PC").toUpperCase() === "PC",
       itemTax: Number(it.subtotal_tax ?? it.subtotal ?? it.itemTax ?? 0),
+      rateTax:
+        it.rate_tax != null
+          ? Number(it.rate_tax)
+          : it.rateAcuan != null
+            ? Number(it.rateAcuan)
+            : undefined,
+      weightGrams:
+        it.weight_grams != null
+          ? Number(it.weight_grams)
+          : it.weightGrams != null
+            ? Number(it.weightGrams)
+            : undefined,
     };
   });
 
@@ -200,13 +213,29 @@ function normalizeTaxInvoice(raw: Record<string, unknown>): BackendTaxInvoiceWit
       (raw.itemSummary ? String(raw.itemSummary) : undefined) ||
       batches.map((b) => b.itemName).slice(0, 2).join(", ") ||
       undefined,
-    totalAmount: Number(raw.totalTax ?? raw.totalAmount ?? 0),
+    totalAmount: Number(raw.totalTax ?? raw.taxInvoiceTotal ?? raw.totalAmount ?? 0),
     penaltyAmount: Number(raw.penaltyAmount ?? 0),
+    daysLate: (() => {
+      if (raw.overdueDays != null) return Math.max(0, Number(raw.overdueDays));
+      if (raw.daysLate != null) return Math.max(0, Number(raw.daysLate));
+      const pen = Number(raw.penaltyAmount ?? 0);
+      const perDay = settingsService.getSettings().penaltyRules.amountPerDay || 2000;
+      if (pen > 0 && perDay > 0) return Math.max(1, Math.round(pen / perDay));
+      const dl = new Date(rawDeadline).getTime();
+      if (!isNaN(dl) && Date.now() > dl && status === "Overdue") {
+        return Math.max(0, Math.floor((Date.now() - dl) / (24 * 60 * 60 * 1000)));
+      }
+      return 0;
+    })(),
     penaltyWaived: Boolean(raw.penaltyWaived),
-    penaltyWaiveReason: raw.penaltyWaiveReason ? String(raw.penaltyWaiveReason) : undefined,
+    penaltyWaiveReason:
+      raw.penaltyWaivedReason ?? raw.penaltyWaiveReason
+        ? String(raw.penaltyWaivedReason ?? raw.penaltyWaiveReason)
+        : undefined,
     deadline: formatShortDate(rawDeadline),
     rawDeadline,
     maxCheckoutDate: formatShortDate(rawMaxCo),
+    rawMaxCheckoutDate: rawMaxCo,
     period: String(raw.releaseName ?? raw.period ?? "TAGIHAN TAX"),
     periodMonth: String(raw.releasePeriod ?? raw.periodMonth ?? "-"),
     hasProof: Boolean(raw.hasPaymentProof || proofImageUrl || hasPendingPayment),
@@ -263,23 +292,48 @@ export async function getTaxInvoicesApi(params?: {
   period?: string;
   country?: string;
 }): Promise<BackendTaxInvoiceWithMeta[]> {
-  const url = new URL(`${BASE_URL}/api/v1/admin/taxes/invoices`);
-  if (params?.search) url.searchParams.set("search", params.search);
-  if (params?.status && params.status !== "ALL") url.searchParams.set("status", params.status);
-  if (params?.period && params.period !== "ALL") url.searchParams.set("period", params.period);
-  if (params?.country && params.country !== "ALL") url.searchParams.set("country", params.country);
+  const fetchPage = async (pageNum: number) => {
+    const url = new URL(`${BASE_URL}/api/v1/admin/taxes/invoices`);
+    url.searchParams.set("limit", "100");
+    url.searchParams.set("page", String(pageNum));
+    if (params?.search) url.searchParams.set("search", params.search);
+    if (params?.status && params.status !== "ALL") url.searchParams.set("status", params.status);
+    if (params?.period && params.period !== "ALL") url.searchParams.set("period", params.period);
+    if (params?.country && params.country !== "ALL") url.searchParams.set("country", params.country);
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(json?.message || `Gagal memuat daftar tagihan tax (HTTP ${res.status})`);
-  }
-  const list = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
-  return list.map(normalizeTaxInvoice);
+    const res = await fetch(url.toString(), {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal memuat daftar tagihan tax (HTTP ${res.status})`,
+      );
+    }
+    const list: Array<Record<string, unknown>> = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json)
+        ? json
+        : [];
+    const totalPages = Number(json?.meta?.totalPages ?? json?.pagination?.totalPages ?? 1);
+    return {
+      items: list.map(normalizeTaxInvoice),
+      totalPages: Math.max(1, totalPages),
+    };
+  };
+
+  const first = await fetchPage(1);
+  if (first.totalPages <= 1) return first.items;
+
+  const maxPages = Math.min(first.totalPages, 10);
+  const rest = await Promise.all(
+    Array.from({ length: maxPages - 1 }, (_, i) => fetchPage(i + 2)),
+  );
+  return [first.items, ...rest.map((r) => r.items)].flat();
 }
 
 /**
@@ -456,10 +510,13 @@ export async function waiveTaxPenaltyApi(
 export async function updateTaxInvoiceApi(
   invoiceId: string,
   payload: {
+    releaseName?: string;
+    releasePeriod?: string;
+    taxInvoiceTotal?: number;
     deadlinePayment?: string;
     maxCheckoutDate?: string;
-    notes?: string;
-    totalTax?: number;
+    status?: "DRAFT" | "RELEASED" | "PAID" | "OVERDUE";
+    penaltyAmount?: number;
   },
 ): Promise<unknown> {
   const res = await fetch(`${BASE_URL}/api/v1/admin/taxes/invoices/${invoiceId}`, {

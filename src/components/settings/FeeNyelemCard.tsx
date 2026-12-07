@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { FeeNyelemSettings } from "@/types/settings";
 
 interface FeeNyelemCardProps {
@@ -46,14 +46,13 @@ export const FeeNyelemCard: React.FC<FeeNyelemCardProps> = ({
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                 Rp
               </span>
-              <Input
-                type="number"
+              <NumericInput
                 min={0}
-                value={data.defaultFeePerPc || ""}
-                onChange={(e) =>
-                  onChange({ defaultFeePerPc: Number(e.target.value) || 0 })
+                value={data.defaultFeePerPc}
+                onValueChange={(val) =>
+                  onChange({ defaultFeePerPc: val ?? 0 })
                 }
-                placeholder="10.000"
+                placeholder="2.000"
                 className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
               />
             </div>

@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import type { Pkg, TrackingTab } from "@/types/tracking";
-import { SEED_TRACKING_PACKAGES } from "@/mocks/mockTrackingData";
 import {
   getAllTrackingApi,
   getTrackingStatsApi,
@@ -11,7 +10,7 @@ import {
   type BackendTrackingStats,
 } from "@/services/tracking.service";
 
-export const TRACKING_PAGE_SIZE = 8;
+export const TRACKING_PAGE_SIZE = 10;
 export type { TrackingTab };
 
 const BASE_WAREHOUSES = [
@@ -23,7 +22,7 @@ const BASE_WAREHOUSES = [
 ];
 
 export function useTracking() {
-  const [rows, setRows] = useState<Pkg[]>(SEED_TRACKING_PACKAGES);
+  const [rows, setRows] = useState<Pkg[]>([]);
   const [tab, setTab] = useState<TrackingTab>("active");
   const [searchQuery, setSearchQuery] = useState("");
   const [country, setCountry] = useState("Semua Negara");
@@ -32,7 +31,10 @@ export function useTracking() {
   const [page, setPage] = useState(1);
   const [editingPkg, setEditingPkg] = useState<Pkg | null>(null);
   const [warehouses, setWarehouses] = useState<string[]>(BASE_WAREHOUSES);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Status sinkronisasi backend
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -40,13 +42,16 @@ export function useTracking() {
   const [serverStats, setServerStats] = useState<BackendTrackingStats | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const notify = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  const notify = useCallback(
+    (text: string, type: "success" | "error" = "success") => {
+      setToast({ type, text });
+      setTimeout(() => setToast(null), 3500);
+    },
+    [],
+  );
 
   /**
-   * Fetch seluruh data tracking dari API backend
+   * Fetch seluruh data tracking dari API backend (tanpa fallback data mock palsu)
    */
   const loadTrackingData = useCallback(async (isInitial = false) => {
     try {
@@ -54,41 +59,36 @@ export function useTracking() {
       else setIsSyncing(true);
       setFetchError(null);
 
-      const statsPromise = getTrackingStatsApi()
-        .then((s) => setServerStats(s))
-        .catch((err) => {
-          console.warn("Backend tracking stats API unavailable:", err);
-        });
+      const [statsRes, listRes] = await Promise.allSettled([
+        getTrackingStatsApi(),
+        getAllTrackingApi(),
+      ]);
 
-      const listPromise = getAllTrackingApi()
-        .then((data) => {
-          if (Array.isArray(data) && data.length > 0) {
-            const mapped = data.map((t, idx) => mapBackendTrackingToPkg(t, idx));
-            setRows(mapped);
+      if (statsRes.status === "fulfilled") {
+        setServerStats(statsRes.value);
+      }
 
-            // Ekstrak nama warehouse unik
-            const uniqueWhs = Array.from(
-              new Set(
-                [...BASE_WAREHOUSES, ...mapped.map((p) => p.warehouse)].filter(
-                  Boolean,
-                ),
-              ),
-            );
-            setWarehouses(uniqueWhs);
-          }
-        })
-        .catch((err) => {
-          console.warn("Backend tracking API unavailable, using fallback:", err);
-          setFetchError(
-            err instanceof Error
-              ? err.message
-              : "Belum dapat terhubung ke server tracking. Menggunakan data cadangan.",
-          );
-        });
+      if (listRes.status === "fulfilled") {
+        const mapped = listRes.value.map((t, idx) =>
+          mapBackendTrackingToPkg(t, idx),
+        );
+        setRows(mapped);
 
-      await Promise.allSettled([statsPromise, listPromise]);
-    } catch (err: unknown) {
-      console.error("Gagal memuat tracking data:", err);
+        const uniqueWhs = Array.from(
+          new Set(
+            [...BASE_WAREHOUSES, ...mapped.map((p) => p.warehouse)].filter(
+              Boolean,
+            ),
+          ),
+        );
+        setWarehouses(uniqueWhs);
+      } else {
+        setFetchError(
+          listRes.reason instanceof Error
+            ? listRes.reason.message
+            : "Gagal memuat data tracking logistik dari server.",
+        );
+      }
     } finally {
       setIsLoading(false);
       setIsSyncing(false);
@@ -96,7 +96,7 @@ export function useTracking() {
   }, []);
 
   useEffect(() => {
-    loadTrackingData(true);
+    void loadTrackingData(true);
   }, [loadTrackingData]);
 
   const copyResi = async (resi: string) => {
@@ -143,37 +143,62 @@ export function useTracking() {
   const resetPage = () => setPage(1);
 
   /**
-   * Simpan pembaruan status tracking (Optimistik + Kirim ke PATCH /api/v1/admin/tracking/:batchId)
+   * Simpan pembaruan status tracking ke server terlebih dahulu sebelum mengubah state UI
    */
   const handleSavePkg = async (updated: Pkg) => {
-    // 1. Optimistic Update
-    setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-    setEditingPkg(null);
-    notify(
-      updated.stage === "Done"
-        ? `Paket ${updated.batch} · ${updated.buyer} otomatis diarsipkan (Done)`
-        : `Tracking ${updated.batch} · ${updated.buyer} berhasil diperbarui`,
-    );
+    if (!updated.batchId) {
+      notify("Batch ID tidak ditemukan untuk data tracking ini.", "error");
+      throw new Error("Batch ID tidak ditemukan.");
+    }
 
-    // 2. Kirim ke backend jika batchId tersedia
-    if (updated.batchId) {
-      try {
-        await updateTrackingApi(updated.batchId, {
-          trackingStatus: mapFrontendStageToBackend(updated.stage),
-          resiNumber: updated.resi,
-          whName: updated.warehouse,
-          boxNo: updated.box,
-          checkedOut: updated.co,
-          uploadedToAlbum: updated.album,
-          notes: updated.note,
-        });
+    try {
+      const saved = await updateTrackingApi(updated.batchId, {
+        trackingStatus: mapFrontendStageToBackend(updated.stage),
+        resiNumber: updated.resi,
+        whName: updated.warehouse.trim() || null,
+        boxNo: updated.box.trim() || null,
+        checkedOut: updated.co,
+        uploadedToAlbum: updated.album,
+        notes: updated.note.trim() || null,
+        isArchived: updated.stage === "Done",
+      });
 
-        getTrackingStatsApi()
-          .then((s) => setServerStats(s))
-          .catch(() => {});
-      } catch (err: unknown) {
-        console.warn("Backend update tracking failed (optimistic state kept):", err);
-      }
+      const mappedSaved = saved ? mapBackendTrackingToPkg(saved) : updated;
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === updated.id || r.batchId === updated.batchId
+            ? {
+                ...updated,
+                ...mappedSaved,
+                buyersList:
+                  mappedSaved.buyersList && mappedSaved.buyersList.length > 0
+                    ? mappedSaved.buyersList
+                    : updated.buyersList,
+                totalBuyers:
+                  mappedSaved.totalBuyers && mappedSaved.totalBuyers > 0
+                    ? mappedSaved.totalBuyers
+                    : updated.totalBuyers,
+              }
+            : r,
+        ),
+      );
+      setEditingPkg(null);
+      notify(
+        updated.stage === "Done"
+          ? `Paket ${updated.batch} · ${updated.buyer} otomatis diarsipkan (Done)`
+          : `Tracking ${updated.batch} · ${updated.buyer} berhasil diperbarui`,
+      );
+
+      getTrackingStatsApi()
+        .then((s) => setServerStats(s))
+        .catch(() => {});
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui status tracking di server.";
+      notify(msg, "error");
+      throw err;
     }
   };
 
@@ -182,15 +207,17 @@ export function useTracking() {
    */
   const handleEditPkg = async (pkg: Pkg | null) => {
     setEditingPkg(pkg);
-    if (pkg && pkg.batchId && !pkg.batchId.startsWith("b-") && !pkg.batchId.startsWith("mock-")) {
+    if (pkg && pkg.batchId) {
       try {
         const detail = await getTrackingByBatchIdApi(pkg.batchId);
         if (detail) {
           const mapped = mapBackendTrackingToPkg(detail);
-          setEditingPkg(mapped);
+          setEditingPkg((current) =>
+            current && current.id === pkg.id ? { ...current, ...mapped } : current,
+          );
         }
-      } catch (err) {
-        console.warn("Backend get tracking by batchId failed, using local pkg:", err);
+      } catch {
+        // Tetap gunakan data dari list jika detail gagal dimuat
       }
     }
   };
@@ -260,7 +287,8 @@ export function useTracking() {
     setEditingPkg: handleEditPkg,
     closeDrawer: () => setEditingPkg(null),
     warehouses,
-    toastMessage,
+    toast,
+    toastMessage: toast?.text ?? null,
     activeCount,
     doneCount,
     stats,
