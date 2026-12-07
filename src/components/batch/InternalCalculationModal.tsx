@@ -20,6 +20,7 @@ import {
 export type InternalCalculationValues = BatchProfitInput;
 
 export interface BatchFinancialDefaults {
+  countryCode?: "CH" | "KR" | "TH" | "JP" | "INA";
   totalHargaJual?: number;
   hargaTFSeller?: number;
   pemasukanTax?: number;
@@ -71,6 +72,7 @@ function getInitialValues(
 
   if (hasRealFinancials) {
     return {
+      countryCode: batchFinancials.countryCode,
       totalHargaJual: Math.round(batchFinancials.totalHargaJual ?? 0),
       hargaTFSeller: Math.round(batchFinancials.hargaTFSeller ?? 0),
       pemasukanTax: Math.round(batchFinancials.pemasukanTax ?? 0),
@@ -83,6 +85,7 @@ function getInitialValues(
   }
 
   return {
+    countryCode: batchFinancials?.countryCode,
     totalHargaJual: initialLaba && initialLaba > 0 ? Math.round(initialLaba) : 0,
     hargaTFSeller: 0,
     pemasukanTax: 0,
@@ -229,8 +232,11 @@ export const InternalCalculationModal: React.FC<
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 block">
-                Tagihan PC dari WH (Biaya Kargo/Tax PC)
+              <Label className="text-xs font-semibold text-[#18181B] mb-1.5 flex items-center justify-between">
+                <span>Tagihan PC dari WH</span>
+                <span className="text-[10px] font-medium text-[#EC4899] bg-[#FFF5FA] border border-[#FBCFE8] px-1.5 py-0.5 rounded">
+                  Otomatis
+                </span>
               </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
@@ -238,14 +244,14 @@ export const InternalCalculationModal: React.FC<
                 </span>
                 <Input
                   type="number"
-                  value={values.tagihanPC || ""}
-                  onChange={(e) =>
-                    handleChange("tagihanPC", Number(e.target.value))
-                  }
-                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8] focus-visible:ring-[#EC4899] text-xs font-medium"
-                  placeholder="Manual / dari Tagihan PC Multi-Batch"
+                  value={values.tagihanPC || 0}
+                  readOnly
+                  className="pl-9 h-10 rounded-[12px] border-[#FBCFE8]/70 bg-zinc-50 text-[#18181B] text-xs font-semibold cursor-not-allowed"
                 />
               </div>
+              <p className="text-[10px] text-[#71717A] mt-1">
+                Diambil otomatis dari distribusi menu Tagihan PC (WH).
+              </p>
             </div>
 
             <div>
@@ -435,7 +441,7 @@ export const InternalCalculationModal: React.FC<
                   {labaBersih >= 0 ? "+ " : ""}Rp {formatRupiah(labaBersih)}
                 </div>
                 <div className="text-[11px] text-[#71717A] leading-tight">
-                  Kotor &minus; Nyelem &minus; Rekap
+                  Kotor &minus; Rekap &minus; Nyelem &minus; Freebies
                 </div>
               </div>
             </div>

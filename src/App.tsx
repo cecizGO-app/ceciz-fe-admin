@@ -83,8 +83,12 @@ function AppContent() {
   const renderOwnerOnly = (element: React.ReactElement) =>
     userRole === "owner" ? element : <Navigate to="/dashboard" replace />;
 
-  const renderStaffPermitted = (moduleId: string, element: React.ReactElement) =>
-    userRole === "owner" || rolesService.hasStaffAccess(moduleId) ? (
+  const renderStaffPermitted = (
+    moduleId: string,
+    element: React.ReactElement,
+    action: "view" | "create" | "edit" | "delete" = "view",
+  ) =>
+    userRole === "owner" || rolesService.hasStaffAccess(moduleId, action) ? (
       element
     ) : (
       <Navigate to="/dashboard" replace />
@@ -130,7 +134,9 @@ function AppContent() {
     if (p.startsWith("/batches")) return "batch";
     if (p.startsWith("/buyer-approvals")) return "buyer-approvals";
     if (p.startsWith("/verification")) return "verifikasi";
-    if (p.startsWith("/invoices")) return "invoices";
+    if (p.startsWith("/rekapan-jajan") || p.startsWith("/invoices")) {
+      return "rekapan-jajan";
+    }
     if (p.startsWith("/tracking")) return "tracking";
     if (p.startsWith("/tax")) return "tax";
     if (p.startsWith("/tagihan-pc")) return "tagihan-pc";
@@ -147,7 +153,9 @@ function AppContent() {
     if (menu === "dashboard") navigate("/dashboard");
     if (menu === "batch") navigate("/batches");
     if (menu === "buyer-approvals") navigate("/buyer-approvals");
-    if (menu === "invoices") navigate("/invoices");
+    if (menu === "rekapan-jajan" || menu === "invoices") {
+      navigate("/rekapan-jajan");
+    }
     if (menu === "tracking") navigate("/tracking");
     if (menu === "verifikasi") {
       clearBadge("verifikasi");
@@ -258,6 +266,7 @@ function AppContent() {
                     element={renderStaffPermitted(
                       "batch",
                       <BatchDashboardPage
+                        isOwner={userRole === "owner"}
                         onCreateNewBatch={() => navigate("/batches/new")}
                         onEditBatch={(batchId) =>
                           navigate(`/batches/${batchId}/edit`)
@@ -267,10 +276,13 @@ function AppContent() {
                   />
                   <Route
                     path="/batches/new"
-                    element={renderOwnerOnly(
+                    element={renderStaffPermitted(
+                      "batch",
                       <BatchInputPage
+                        isOwner={userRole === "owner"}
                         onBackToList={() => navigate("/batches")}
                       />,
+                      "create",
                     )}
                   />
                   <Route
@@ -278,8 +290,10 @@ function AppContent() {
                     element={renderStaffPermitted(
                       "batch",
                       <BatchInputPage
+                        isOwner={userRole === "owner"}
                         onBackToList={() => navigate("/batches")}
                       />,
+                      "edit",
                     )}
                   />
                   <Route
@@ -294,8 +308,15 @@ function AppContent() {
                     element={renderOwnerOnly(<PaymentVerificationPage />)}
                   />
                   <Route
+                    path="/rekapan-jajan"
+                    element={renderStaffPermitted(
+                      "invoices",
+                      <InvoiceAdminPage readOnly={userRole !== "owner"} />,
+                    )}
+                  />
+                  <Route
                     path="/invoices"
-                    element={renderOwnerOnly(<InvoiceAdminPage />)}
+                    element={<Navigate to="/rekapan-jajan" replace />}
                   />
                   <Route
                     path="/tracking"
@@ -316,7 +337,10 @@ function AppContent() {
                   />
                   <Route
                     path="/po-album"
-                    element={renderOwnerOnly(<PoAlbumPage />)}
+                    element={renderStaffPermitted(
+                      "poAlbum",
+                      <PoAlbumPage readOnly={userRole !== "owner"} />,
+                    )}
                   />
                   <Route
                     path="/cashflow"

@@ -17,7 +17,9 @@ export interface AuditLogEntry {
   userId: string;
   actorName: string;
   actorEmail?: string;
+  actorRole?: string;
   action: AuditActionType;
+  entityType?: string;
   targetId: string;
   reason?: string | null;
   metadata?: Record<string, unknown> | null;
@@ -26,18 +28,28 @@ export interface AuditLogEntry {
 
 function normalizeAuditLog(raw: Record<string, unknown>): AuditLogEntry {
   const userObj = (raw.user as Record<string, unknown> | undefined) || {};
+  const meta =
+    raw.metadata && typeof raw.metadata === "object"
+      ? (raw.metadata as Record<string, unknown>)
+      : null;
+  const resolvedReason =
+    raw.reason ??
+    meta?.reason ??
+    meta?.rejectReason ??
+    meta?.waiveReason ??
+    null;
+
   return {
     id: String(raw.id ?? ""),
-    userId: String(raw.userId ?? userObj.id ?? ""),
-    actorName: String(userObj.name ?? raw.actorName ?? "Admin"),
+    userId: String(raw.actorId ?? raw.userId ?? userObj.id ?? ""),
+    actorName: String(raw.actorName ?? userObj.name ?? "Admin"),
     actorEmail: userObj.email ? String(userObj.email) : undefined,
+    actorRole: raw.actorRole ? String(raw.actorRole) : undefined,
     action: String(raw.action ?? "UNKNOWN").toUpperCase(),
-    targetId: String(raw.targetId ?? "-"),
-    reason: raw.reason ? String(raw.reason) : null,
-    metadata:
-      raw.metadata && typeof raw.metadata === "object"
-        ? (raw.metadata as Record<string, unknown>)
-        : null,
+    entityType: raw.entityType ? String(raw.entityType) : undefined,
+    targetId: String(raw.entityId ?? raw.targetId ?? "-"),
+    reason: resolvedReason ? String(resolvedReason) : null,
+    metadata: meta,
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
   };
 }

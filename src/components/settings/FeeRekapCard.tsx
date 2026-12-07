@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { FeeRekapSettings } from "@/types/settings";
 
 interface FeeRekapCardProps {
@@ -48,12 +48,11 @@ export const FeeRekapCard: React.FC<FeeRekapCardProps> = ({
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                     Rp
                   </span>
-                  <Input
-                    type="number"
+                  <NumericInput
                     min={0}
-                    value={tier.fee || ""}
-                    onChange={(e) => {
-                      const nextFee = Number(e.target.value) || 0;
+                    value={tier.fee}
+                    onValueChange={(val) => {
+                      const nextFee = val ?? 0;
                       const nextTiers = data.tiers.map((t, i) =>
                         i === idx ? { ...t, fee: nextFee } : t,
                       );

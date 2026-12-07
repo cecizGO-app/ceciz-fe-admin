@@ -139,7 +139,7 @@ export const CashflowModal: React.FC<CashflowModalProps> = ({
         category,
         paymentMethod,
         description: description.trim(),
-        notes: notes.trim() || undefined,
+        notes: notes.trim() ? notes.trim() : null,
       });
       onOpenChange(false);
     } catch (err: unknown) {

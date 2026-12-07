@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,7 @@ interface EditStaffModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (id: string, patch: Partial<StaffUser>) => void;
+  onDelete?: (id: string) => void;
 }
 
 export const EditStaffModal: React.FC<EditStaffModalProps> = ({
@@ -31,6 +33,7 @@ export const EditStaffModal: React.FC<EditStaffModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  onDelete,
 }) => {
   const [name, setName] = useState("");
   const [role, setRole] = useState<StaffUser["role"]>("Staff");
@@ -120,9 +123,10 @@ export const EditStaffModal: React.FC<EditStaffModalProps> = ({
               </Label>
               <Select
                 value={status}
+                disabled={user.role === "Owner"}
                 onValueChange={(val) => setStatus(val as StaffUser["status"])}
               >
-                <SelectTrigger className="h-10 text-xs rounded-[10px] border-[#FBCFE8]/70">
+                <SelectTrigger className="h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 disabled:opacity-60">
                   <SelectValue placeholder="Pilih Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -133,23 +137,42 @@ export const EditStaffModal: React.FC<EditStaffModalProps> = ({
             </div>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-[#FBCFE8]/30 flex sm:justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              className="h-9 px-4 rounded-[10px] text-xs font-semibold border-[#FBCFE8]"
-            >
-              Batal
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="h-9 px-4 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white font-semibold text-xs shadow-xs"
-            >
-              Simpan Perubahan
-            </Button>
+          <DialogFooter className="pt-3 border-t border-[#FBCFE8]/30 flex sm:justify-between items-center gap-2">
+            <div>
+              {user.role !== "Owner" && onDelete && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onDelete(user.id);
+                    onClose();
+                  }}
+                  className="h-9 px-3 rounded-[10px] text-xs font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus Akun</span>
+                </Button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onClose}
+                className="h-9 px-4 rounded-[10px] text-xs font-semibold border-[#FBCFE8] cursor-pointer"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                className="h-9 px-4 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white font-semibold text-xs shadow-xs cursor-pointer"
+              >
+                Simpan Perubahan
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>

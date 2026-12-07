@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { PenaltyRulesSettings } from "@/types/settings";
 
 interface PenaltyRulesCardProps {
@@ -47,14 +47,11 @@ export const PenaltyRulesCard: React.FC<PenaltyRulesCardProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#71717A]">
                   Rp
                 </span>
-                <Input
-                  type="number"
+                <NumericInput
                   min={0}
-                  value={data.amountPerDay || ""}
-                  onChange={(e) =>
-                    onChange({ amountPerDay: Number(e.target.value) || 0 })
-                  }
-                  placeholder="5.000"
+                  value={data.amountPerDay}
+                  onValueChange={(val) => onChange({ amountPerDay: val ?? 0 })}
+                  placeholder="2.000"
                   className="pl-9 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
               </div>
@@ -65,20 +62,22 @@ export const PenaltyRulesCard: React.FC<PenaltyRulesCardProps> = ({
                 Batch deadline
               </Label>
               <div className="relative">
-                <Input
-                  type="number"
+                <NumericInput
                   min={1}
-                  value={data.batchDeadlineDays || ""}
-                  onChange={(e) =>
-                    onChange({ batchDeadlineDays: Number(e.target.value) || 0 })
+                  value={data.batchDeadlineHours}
+                  onValueChange={(val) =>
+                    onChange({ batchDeadlineHours: val ?? 0 })
                   }
-                  placeholder="7"
+                  placeholder="24"
                   className="pr-14 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
                 />
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
-                  days
+                  hours
                 </span>
               </div>
+              <p className="text-[11px] text-[#71717A] mt-1">
+                Default 24 hours (1 day) since batch upload.
+              </p>
             </div>
           </div>
 
@@ -87,20 +86,20 @@ export const PenaltyRulesCard: React.FC<PenaltyRulesCardProps> = ({
               Tax deadline
             </Label>
             <div className="relative">
-              <Input
-                type="number"
+              <NumericInput
                 min={1}
-                value={data.taxDeadlineDays || ""}
-                onChange={(e) =>
-                  onChange({ taxDeadlineDays: Number(e.target.value) || 0 })
-                }
-                placeholder="5"
+                value={data.taxDeadlineHours}
+                onValueChange={(val) => onChange({ taxDeadlineHours: val ?? 0 })}
+                placeholder="72"
                 className="pr-14 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">
-                days
+                hours
               </span>
             </div>
+            <p className="text-[11px] text-[#71717A] mt-1">
+              Default 72 hours (3 days) since tax invoice release.
+            </p>
           </div>
         </CardContent>
       </div>

@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { initialTaxStats, initialTaxInvoices } from "@/mocks/mockTaxData";
 import {
   getTaxStatsApi,
   getTaxInvoicesApi,
@@ -18,13 +17,33 @@ import type {
   TaxStats,
   TaxSortField,
   TaxSortConfig,
+  TaxStatus,
 } from "@/types/tax";
 
-export const TAX_PAGE_SIZE = 6;
+export const TAX_PAGE_SIZE = 10;
+
+const EMPTY_TAX_STATS: TaxStats = {
+  activePeriodName: "Belum ada rilis",
+  activePeriodMonth: "-",
+  unpaidAmount: 0,
+  unpaidCount: 0,
+  pendingCount: 0,
+  paidAmount: 0,
+};
+
+function mapFrontendTaxStatusToBackend(
+  status: TaxStatus,
+): "RELEASED" | "PAID" | "OVERDUE" {
+  if (status === "Approved") return "PAID";
+  if (status === "Overdue") return "OVERDUE";
+  return "RELEASED";
+}
 
 export function useTaxInvoices() {
-  const [invoices, setInvoices] = useState<BackendTaxInvoiceWithMeta[]>(initialTaxInvoices);
-  const [stats, setStats] = useState<TaxStats>(initialTaxStats);
+  const [invoices, setInvoices] = useState<BackendTaxInvoiceWithMeta[]>([]);
+  const [stats, setStats] = useState<TaxStats>(EMPTY_TAX_STATS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const enrichInvoicesWithPayments = (
     list: BackendTaxInvoiceWithMeta[],
@@ -54,41 +73,44 @@ export function useTaxInvoices() {
   };
 
   const refreshTaxData = useCallback(async () => {
-    const [statsRes, invoicesRes, paymentsRes] = await Promise.allSettled([
-      getTaxStatsApi(),
-      getTaxInvoicesApi(),
-      getTaxPaymentsApi(),
-    ]);
-    if (statsRes.status === "fulfilled") {
-      setStats(statsRes.value);
-    }
-    if (invoicesRes.status === "fulfilled") {
-      const payments = paymentsRes.status === "fulfilled" ? paymentsRes.value : [];
-      setInvoices(enrichInvoicesWithPayments(invoicesRes.value, payments));
-    }
-  }, []);
-
-  // Sinkronkan data Tagihan Tax live dari backend saat pertama dimuat
-  useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      getTaxStatsApi(),
-      getTaxInvoicesApi(),
-      getTaxPaymentsApi(),
-    ]).then(([statsRes, invoicesRes, paymentsRes]) => {
-      if (!active) return;
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [statsRes, invoicesRes, paymentsRes] = await Promise.allSettled([
+        getTaxStatsApi(),
+        getTaxInvoicesApi(),
+        getTaxPaymentsApi(),
+      ]);
       if (statsRes.status === "fulfilled") {
         setStats(statsRes.value);
       }
       if (invoicesRes.status === "fulfilled") {
         const payments = paymentsRes.status === "fulfilled" ? paymentsRes.value : [];
         setInvoices(enrichInvoicesWithPayments(invoicesRes.value, payments));
+      } else {
+        setLoadError(
+          invoicesRes.reason instanceof Error
+            ? invoicesRes.reason.message
+            : "Gagal memuat daftar tagihan tax dari server.",
+        );
       }
-    });
-    return () => {
-      active = false;
-    };
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  // Sinkronkan data Tagihan Tax live dari backend saat pertama dimuat
+  useEffect(() => {
+    void refreshTaxData();
+  }, [refreshTaxData]);
+
+  const availablePeriods = useMemo(() => {
+    const set = new Set<string>();
+    for (const inv of invoices) {
+      if (inv.periodMonth && inv.periodMonth !== "-") set.add(inv.periodMonth);
+    }
+    return Array.from(set);
+  }, [invoices]);
 
   // Filter states
   const [searchQuery, setSearchQuery] = useState("");
@@ -266,9 +288,12 @@ export function useTaxInvoices() {
   const handleSaveEdit = async (updatedItem: TaxInvoiceItem) => {
     try {
       await updateTaxInvoiceApi(updatedItem.id, {
+        releaseName: updatedItem.period || undefined,
+        releasePeriod: updatedItem.periodMonth || undefined,
+        taxInvoiceTotal: updatedItem.totalAmount,
         deadlinePayment: updatedItem.rawDeadline || undefined,
-        notes: updatedItem.notes,
-        totalTax: updatedItem.totalAmount,
+        maxCheckoutDate: updatedItem.rawMaxCheckoutDate || undefined,
+        status: mapFrontendTaxStatusToBackend(updatedItem.status),
       });
       await refreshTaxData();
       if (selectedItem?.id === updatedItem.id) {
@@ -285,6 +310,7 @@ export function useTaxInvoices() {
           ? err.message
           : "Gagal menyimpan perubahan tagihan tax ke server.",
       );
+      throw err;
     }
   };
 
@@ -420,7 +446,7 @@ export function useTaxInvoices() {
       }
       showToast(
         "success",
-        `Denda keterlambatan pada ${waiveItem.invoiceNumber || waiveItem.id} berhasil di-waive dan dicatat di AuditLog.`,
+        `Denda keterlambatan pada ${waiveItem.invoiceNumber || waiveItem.id} berhasil direset ke Rp 0 dan dicatat di Audit Log.`,
       );
     } catch (err) {
       showToast(
@@ -461,6 +487,10 @@ export function useTaxInvoices() {
   return {
     invoices,
     stats,
+    isLoading,
+    loadError,
+    availablePeriods,
+    refreshTaxData,
     // Filter states & setters
     searchQuery,
     setSearchQuery,

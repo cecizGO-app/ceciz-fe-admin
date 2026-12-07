@@ -88,20 +88,6 @@ export const RolesPermissionsPage: React.FC = () => {
     }
   };
 
-  const handleToggleStatus = async (user: StaffUser) => {
-    const nextStatus = user.status === "Active" ? "Disabled" : "Active";
-    try {
-      await rolesService.updateStaffUserAsync(user.id, { status: nextStatus });
-      setUsers(rolesService.getStaffUsers());
-      showToast(`Status akun "${user.name}" diubah menjadi ${nextStatus}.`);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal mengubah status akun staff.",
-        "error",
-      );
-    }
-  };
-
   const handleDeleteUser = async (id: string) => {
     if (!window.confirm("Yakin ingin menghapus akun staff ini?")) return;
     try {
@@ -122,7 +108,11 @@ export const RolesPermissionsPage: React.FC = () => {
   ) => {
     setPermissions((prev) =>
       prev.map((row) => {
-        if (row.moduleId === moduleId && !row.isOwnerOnly) {
+        if (
+          row.moduleId === moduleId &&
+          !row.isOwnerOnly &&
+          !(row.lockedFields ?? []).includes(field)
+        ) {
           return { ...row, [field]: !row[field] };
         }
         return row;
@@ -197,8 +187,6 @@ export const RolesPermissionsPage: React.FC = () => {
       <StaffAccountsCard
         users={users}
         onEditUser={handleEditUser}
-        onToggleStatus={handleToggleStatus}
-        onDeleteUser={handleDeleteUser}
       />
 
       {/* Card 2: Permission Matrix */}
@@ -222,6 +210,7 @@ export const RolesPermissionsPage: React.FC = () => {
         isOpen={Boolean(editingUser)}
         onClose={() => setEditingUser(null)}
         onSave={handleSaveEditUser}
+        onDelete={handleDeleteUser}
       />
     </div>
   );

@@ -3,10 +3,10 @@ import { DEFAULT_PRD_FEE_REKAP_TIERS } from "@/lib/calculations/fee-rekap";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   checkoutLinks: {
-    googleFormUrl: "https://forms.gle/",
-    shopeeCheckoutUrl: "https://shopee.co.id/",
-    startDate: "2026-10-12",
-    endDate: "2026-10-18",
+    googleFormUrl: "",
+    shopeeCheckoutUrl: "",
+    startDate: "",
+    endDate: "",
     isGoogleFormOpen: false,
     isShopeeOpen: false,
   },
@@ -24,20 +24,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   penaltyRules: {
     amountPerDay: 2000,
-    batchDeadlineDays: 1,
-    taxDeadlineDays: 3,
+    batchDeadlineHours: 24,
+    taxDeadlineHours: 72,
   },
   taxRate: {
-    chPcTax: 7000,
+    chThJpPcTax: 7000,
     krPcTax: 6000,
-    thPcTax: 7000,
-    jpPcTax: 7000,
-    nonPcPerGram: 85,
+    nonPcPerGram: null,
   },
   storage: {
     maxDurationDays: 60,
-  },
-  csContact: {
-    csContact: "",
   },
 };

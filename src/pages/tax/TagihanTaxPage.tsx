@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, CheckCircle2, XCircle, RefreshCw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -18,6 +18,10 @@ import { useTaxInvoices } from "@/hooks";
 export const TagihanTaxPage: React.FC = () => {
   const {
     stats,
+    isLoading,
+    loadError,
+    availablePeriods,
+    refreshTaxData,
     // Filter
     searchQuery,
     setSearchQuery,
@@ -104,8 +108,20 @@ export const TagihanTaxPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Action Button: Release Wizard Only */}
+        {/* Action Buttons: Refresh + Release Wizard */}
         <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={refreshTaxData}
+            disabled={isLoading}
+            className="h-10 sm:h-11 px-3.5 rounded-[12px] border-[#FBCFE8] bg-white hover:bg-[#FFF5FA] text-xs font-semibold text-[#71717A] hover:text-[#EC4899] gap-1.5 cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#EC4899] ${isLoading ? "animate-spin" : ""}`}
+            />
+            <span>Refresh</span>
+          </Button>
           <Button
             type="button"
             onClick={() => setReleaseWizardOpen(true)}
@@ -116,6 +132,24 @@ export const TagihanTaxPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={refreshTaxData}
+            className="h-8 text-xs border-rose-300 text-rose-700 hover:bg-rose-100 shrink-0 cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      )}
 
       {/* 4 Stats Cards */}
       <TaxStatsCards stats={stats} />
@@ -138,6 +172,7 @@ export const TagihanTaxPage: React.FC = () => {
             setPeriodFilter(p);
             setCurrentPage(1);
           }}
+          availablePeriods={availablePeriods}
           countryFilter={countryFilter}
           onCountryFilterChange={(c) => {
             setCountryFilter(c);
@@ -145,23 +180,29 @@ export const TagihanTaxPage: React.FC = () => {
           }}
         />
 
-        <div className="rounded-[14px] border border-[#FCE7F3] overflow-hidden bg-white">
-          <TaxTable
-            items={paginatedInvoices}
-            onViewDetail={handleOpenDetail}
-            onEdit={handleOpenEdit}
-            sortConfig={sortConfig}
-            onToggleSort={handleToggleSort}
-          />
+        {isLoading ? (
+          <div className="py-12 text-center text-xs text-[#71717A]">
+            Memuat data tagihan tax dari server...
+          </div>
+        ) : (
+          <div className="rounded-[14px] border border-[#FCE7F3] overflow-hidden bg-white">
+            <TaxTable
+              items={paginatedInvoices}
+              onViewDetail={handleOpenDetail}
+              onEdit={handleOpenEdit}
+              sortConfig={sortConfig}
+              onToggleSort={handleToggleSort}
+            />
 
-          <TaxPagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            totalItems={sortedInvoicesCount}
-            pageSize={PAGE_SIZE}
-            onPageChange={(p) => setCurrentPage(p)}
-          />
-        </div>
+            <TaxPagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={sortedInvoicesCount}
+              pageSize={PAGE_SIZE}
+              onPageChange={(p) => setCurrentPage(p)}
+            />
+          </div>
+        )}
       </Card>
 
       {/* Detail Modal with Proof and Items */}

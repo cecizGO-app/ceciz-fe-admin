@@ -7,9 +7,9 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { NumericInput } from "./NumericInput";
 import type { StorageSettings } from "@/types/settings";
 
 interface StorageDurationCardProps {
@@ -43,14 +43,13 @@ export const StorageDurationCard: React.FC<StorageDurationCardProps> = ({
               Maximum duration
             </Label>
             <div className="relative">
-              <Input
-                type="number"
+              <NumericInput
                 min={1}
-                value={data.maxDurationDays || ""}
-                onChange={(e) =>
-                  onChange({ maxDurationDays: Number(e.target.value) || 0 })
+                value={data.maxDurationDays}
+                onValueChange={(val) =>
+                  onChange({ maxDurationDays: val ?? 0 })
                 }
-                placeholder="30"
+                placeholder="60"
                 className="pr-14 h-10 text-xs rounded-[10px] border-[#FBCFE8]/70 focus-visible:border-[#EC4899]"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71717A] pointer-events-none">

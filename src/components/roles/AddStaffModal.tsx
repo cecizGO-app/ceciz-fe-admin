@@ -137,14 +137,14 @@ export const AddStaffModal: React.FC<AddStaffModalProps> = ({
               variant="outline"
               size="sm"
               onClick={onClose}
-              className="h-9 px-4 rounded-[10px] text-xs font-semibold border-[#FBCFE8]"
+              className="h-9 px-4 rounded-[10px] text-xs font-semibold border-[#FBCFE8] cursor-pointer"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               size="sm"
-              className="h-9 px-4 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white font-semibold text-xs shadow-xs"
+              className="h-9 px-4 rounded-[10px] bg-[#EC4899] hover:bg-[#DB2777] text-white font-semibold text-xs shadow-xs cursor-pointer"
             >
               Send invite
             </Button>

@@ -21,13 +21,11 @@ function normalizeCashflowEntry(raw: Record<string, unknown>): CashflowEntry {
     description: String(raw.description ?? "-"),
     amount: Number(raw.amount ?? 0),
     type: String(raw.type ?? "EXPENSE").toUpperCase() === "INCOME" ? "INCOME" : "EXPENSE",
-    category: (String(raw.category ?? "LAIN_LAIN").toUpperCase() as CashflowEntry["category"]),
+    category: String(raw.category ?? "OPERASIONAL_LAIN").toUpperCase(),
     paymentMethod: (String(raw.paymentMethod ?? "BCA").toUpperCase() as CashflowEntry["paymentMethod"]),
-    notes: raw.notes ? String(raw.notes) : undefined,
+    notes: raw.notes != null && String(raw.notes).trim() ? String(raw.notes) : undefined,
     createdById: String(raw.createdById ?? createdByObj.id ?? ""),
-    createdByName: String(
-      createdByObj.name ?? raw.createdByName ?? "Owner",
-    ),
+    createdByName: String(createdByObj.name ?? raw.createdByName ?? "Owner"),
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
     updatedAt: String(raw.updatedAt ?? new Date().toISOString()),
   };
@@ -57,259 +55,9 @@ function resolvePeriodDates(params?: CashflowFilterParams): { startDate?: string
   return {};
 }
 
-const LOCAL_STORAGE_KEY = "ceciz_cashflow_entries_v1";
-
-// Mock data awal yang realistis untuk operasional Ceciz GO
-const INITIAL_MOCK_ENTRIES: CashflowEntry[] = [
-  {
-    id: "cf-001",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString().split("T")[0],
-    description: "Injeksi Modal Kas Ceciz GO (Awal Bulan)",
-    amount: 15000000,
-    type: "INCOME",
-    category: "MODAL_AWAL",
-    paymentMethod: "BCA",
-    notes: "Setoran kas awal oleh Owner Aurel",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString(),
-  },
-  {
-    id: "cf-002",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString().split("T")[0],
-    description: "Beli Bubble Wrap 50m & Toploader Ultra Pro 10 Pack",
-    amount: 475000,
-    type: "EXPENSE",
-    category: "BAHAN_PACKING",
-    paymentMethod: "SPAY",
-    notes: "Pembelian via Tokopedia Toko Plastik Jaya",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
-  },
-  {
-    id: "cf-003",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 4).toISOString().split("T")[0],
-    description: "Transfer Tagihan Seller China Batch CH-039 via Proxy",
-    amount: 5850000,
-    type: "EXPENSE",
-    category: "TRANSFER_SELLER",
-    paymentMethod: "BCA",
-    notes: "Proxy jasa Alipay Kak Cindy (Kurs 2.250)",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 4).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 4).toISOString(),
-  },
-  {
-    id: "cf-004",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString().split("T")[0],
-    description: "Penerimaan DP Buyer PO Album Aespa Whiplash (10 pcs)",
-    amount: 1500000,
-    type: "INCOME",
-    category: "PEMBAYARAN_BUYER",
-    paymentMethod: "QRIS",
-    notes: "Rekap manual transfer QRIS grup Line",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(),
-  },
-  {
-    id: "cf-005",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString().split("T")[0],
-    description: "Pembayaran Billing Pajak Bea Cukai Paket Box Korea KR-088",
-    amount: 1240000,
-    type: "EXPENSE",
-    category: "PAJAK_BEACUKAI",
-    paymentMethod: "BCA",
-    notes: "No Billing DJBC: 02938172901 - Pos Pasar Baru",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-  },
-  {
-    id: "cf-006",
-    entryDate: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString().split("T")[0],
-    description: "Pelunasan Tagihan Tax Buyer Periode Oktober 2026",
-    amount: 3420000,
-    type: "INCOME",
-    category: "PELUNASAN_TAX",
-    paymentMethod: "SEABANK",
-    notes: "Transfer pelunasan gabungan 8 buyer",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-  },
-  {
-    id: "cf-007",
-    entryDate: new Date().toISOString().split("T")[0],
-    description: "Fee Admin Nyelem Batch JP-015 (Admin Rara)",
-    amount: 280000,
-    type: "EXPENSE",
-    category: "FEE_ADMIN",
-    paymentMethod: "SEABANK",
-    notes: "Fee nyelem 140 photocard x 2.000",
-    createdById: "owner-1",
-    createdByName: "Aurel (Owner)",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
-function getStoredEntries(): CashflowEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(INITIAL_MOCK_ENTRIES));
-      return INITIAL_MOCK_ENTRIES;
-    }
-    return JSON.parse(raw) as CashflowEntry[];
-  } catch (e) {
-    console.warn("Gagal membaca cashflow dari local storage, menggunakan fallback mock", e);
-    return INITIAL_MOCK_ENTRIES;
-  }
-}
-
-/**
- * Mengambil daftar transaksi cashflow dengan filter terapan
- */
-export async function getCashflowEntries(
-  params?: CashflowFilterParams
-): Promise<CashflowEntry[]> {
-  // Coba hubungkan ke Backend REST API terlebih dahulu
-  try {
-    const query = new URLSearchParams();
-    query.append("limit", "100");
-    if (params?.type && params.type !== "ALL") query.append("type", params.type);
-    if (params?.category) query.append("category", params.category);
-    if (params?.paymentMethod && params.paymentMethod !== "ALL") query.append("paymentMethod", params.paymentMethod);
-    if (params?.search) query.append("search", params.search);
-    const { startDate, endDate } = resolvePeriodDates(params);
-    if (startDate) query.append("startDate", startDate);
-    if (endDate) query.append("endDate", endDate);
-
-    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow?${query.toString()}`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      const rawList = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.data)
-          ? data.data
-          : Array.isArray(data?.data?.items)
-            ? data.data.items
-            : null;
-      if (rawList) {
-        return rawList.map((item: Record<string, unknown>) =>
-          normalizeCashflowEntry(item),
-        );
-      }
-    }
-  } catch {
-    // Backend offline -> fallback ke local storage
-  }
-
-  // Fallback Client-side Filter
-  let list = getStoredEntries();
-
-  if (params?.type && params.type !== "ALL") {
-    list = list.filter((item) => item.type === params.type);
-  }
-
-  if (params?.category) {
-    list = list.filter((item) => item.category === params.category);
-  }
-
-  if (params?.paymentMethod && params.paymentMethod !== "ALL") {
-    list = list.filter((item) => item.paymentMethod === params.paymentMethod);
-  }
-
-  if (params?.search) {
-    const q = params.search.trim().toLowerCase();
-    list = list.filter(
-      (item) =>
-        item.description.toLowerCase().includes(q) ||
-        (item.notes && item.notes.toLowerCase().includes(q))
-    );
-  }
-
-  if (params?.period) {
-    const now = new Date();
-    if (params.period === "THIS_MONTH") {
-      const currentMonth = now.getMonth();
-      const currentYear = now.getFullYear();
-      list = list.filter((item) => {
-        const d = new Date(item.entryDate);
-        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-      });
-    } else if (params.period === "LAST_30_DAYS") {
-      const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      list = list.filter((item) => new Date(item.entryDate) >= thirtyDaysAgo);
-    } else if (params.period === "LAST_7_DAYS") {
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      list = list.filter((item) => new Date(item.entryDate) >= sevenDaysAgo);
-    }
-  }
-
-  // Urutkan transaksi terbaru di atas
-  return list.sort(
-    (a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime()
-  );
-}
-
-/**
- * Menghitung KPI Statistik Ringkasan Cashflow
- */
-export async function getCashflowStats(
-  params?: CashflowFilterParams
-): Promise<CashflowStats> {
-  // Coba request ke Backend
-  try {
-    const query = new URLSearchParams();
-    const { startDate, endDate } = resolvePeriodDates(params);
-    if (startDate) query.append("startDate", startDate);
-    if (endDate) query.append("endDate", endDate);
-    const qs = query.toString();
-
-    const res = await fetch(
-      `${API_BASE_URL}/api/v1/admin/cashflow/stats${qs ? `?${qs}` : ""}`,
-      {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-      },
-    );
-
-    if (res.ok) {
-      const json = await res.json();
-      const d = json?.data || json;
-      if (d && (typeof d.netBalance === "number" || typeof d.currentBalance === "number")) {
-        return {
-          currentBalance: Number(d.netBalance ?? d.currentBalance ?? 0),
-          totalIncome: Number(d.totalIncome ?? 0),
-          totalExpense: Number(d.totalExpense ?? 0),
-          transactionCount: Number(d.transactionCount ?? d.totalCount ?? 0),
-        };
-      }
-    }
-  } catch {
-    // Fallback hitung di client
-  }
-
-  const entries = await getCashflowEntries(params);
-
+export function computeStatsFromEntries(entries: CashflowEntry[]): CashflowStats {
   let totalIncome = 0;
   let totalExpense = 0;
-
   for (const item of entries) {
     if (item.type === "INCOME") {
       totalIncome += item.amount;
@@ -317,7 +65,6 @@ export async function getCashflowStats(
       totalExpense += item.amount;
     }
   }
-
   return {
     currentBalance: totalIncome - totalExpense,
     totalIncome,
@@ -327,10 +74,114 @@ export async function getCashflowStats(
 }
 
 /**
+ * Mengambil seluruh daftar transaksi cashflow dari Backend REST API sesuai filter.
+ * Otomatis menggabungkan halaman jika transaksi melebihi 100 catatan.
+ */
+export async function getCashflowEntries(
+  params?: CashflowFilterParams,
+): Promise<CashflowEntry[]> {
+  const buildQuery = (pageNum: number) => {
+    const query = new URLSearchParams();
+    query.append("limit", "100");
+    query.append("page", String(pageNum));
+    if (params?.type && params.type !== "ALL") query.append("type", params.type);
+    if (params?.category) query.append("category", params.category);
+    if (params?.paymentMethod && params.paymentMethod !== "ALL") {
+      query.append("paymentMethod", params.paymentMethod);
+    }
+    if (params?.search?.trim()) query.append("search", params.search.trim());
+    const { startDate, endDate } = resolvePeriodDates(params);
+    if (startDate) query.append("startDate", startDate);
+    if (endDate) query.append("endDate", endDate);
+    return query.toString();
+  };
+
+  const fetchPage = async (pageNum: number) => {
+    const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow?${buildQuery(pageNum)}`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+    });
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal memuat data cashflow dari server (HTTP ${res.status})`,
+      );
+    }
+
+    const rawList: Array<Record<string, unknown>> = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json?.data?.items)
+          ? json.data.items
+          : [];
+
+    const totalPages = Number(json?.meta?.totalPages ?? json?.pagination?.totalPages ?? 1);
+    return {
+      items: rawList.map(normalizeCashflowEntry),
+      totalPages: Math.max(1, totalPages),
+    };
+  };
+
+  const first = await fetchPage(1);
+  if (first.totalPages <= 1) return first.items;
+
+  const maxPages = Math.min(first.totalPages, 10);
+  const extraPages = await Promise.all(
+    Array.from({ length: maxPages - 1 }, (_, i) => fetchPage(i + 2)),
+  );
+
+  return [first.items, ...extraPages.map((p) => p.items)].flat();
+}
+
+/**
+ * Mengambil KPI Statistik Ringkasan Cashflow dari Backend (periode/global).
+ */
+export async function getCashflowStats(
+  params?: CashflowFilterParams,
+): Promise<CashflowStats> {
+  const query = new URLSearchParams();
+  const { startDate, endDate } = resolvePeriodDates(params);
+  if (startDate) query.append("startDate", startDate);
+  if (endDate) query.append("endDate", endDate);
+  const qs = query.toString();
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/cashflow/stats${qs ? `?${qs}` : ""}`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+    },
+  );
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(
+      json?.error?.message ||
+        json?.message ||
+        `Gagal memuat ringkasan cashflow (HTTP ${res.status})`,
+    );
+  }
+
+  const d = json?.data || json || {};
+  return {
+    currentBalance: Number(d.netBalance ?? d.currentBalance ?? 0),
+    totalIncome: Number(d.totalIncome ?? 0),
+    totalExpense: Number(d.totalExpense ?? 0),
+    transactionCount: Number(d.transactionCount ?? d.totalCount ?? 0),
+  };
+}
+
+/**
  * Membuat entri transaksi cashflow baru
  */
 export async function createCashflowEntry(
-  input: CreateCashflowInput
+  input: CreateCashflowInput,
 ): Promise<CashflowEntry> {
   const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow`, {
     method: "POST",
@@ -354,12 +205,13 @@ export async function createCashflowEntry(
  * Memperbarui transaksi cashflow
  */
 export async function updateCashflowEntry(
-  input: UpdateCashflowInput
+  input: UpdateCashflowInput,
 ): Promise<CashflowEntry> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${input.id}`, {
+  const { id, ...body } = input;
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/cashflow/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
     credentials: "include",
   });
 
@@ -432,10 +284,9 @@ export function exportCashflowToCsv(entries: CashflowEntry[]): void {
   link.setAttribute("href", encodedUri);
   link.setAttribute(
     "download",
-    `ceciz-cashflow-${new Date().toISOString().split("T")[0]}.csv`
+    `ceciz-cashflow-${new Date().toISOString().split("T")[0]}.csv`,
   );
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
 }
-

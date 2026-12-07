@@ -27,10 +27,12 @@ import {
 } from "@/services/batch.service";
 
 interface BatchInputPageProps {
+  isOwner?: boolean;
   onBackToList?: () => void;
 }
 
 export const BatchInputPage: React.FC<BatchInputPageProps> = ({
+  isOwner = true,
   onBackToList,
 }) => {
   const { batchId } = useParams<{ batchId?: string }>();
@@ -282,6 +284,7 @@ export const BatchInputPage: React.FC<BatchInputPageProps> = ({
       currency={form.currentCountry.currency}
       kursRate={form.kursRate}
       shippingForeign={form.shippingWHForeign}
+      isOwner={isOwner}
       onPublish={handlePublish}
       isSubmitting={isSubmitting}
     />

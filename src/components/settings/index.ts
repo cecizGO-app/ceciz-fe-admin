@@ -5,5 +5,4 @@ export * from "./FeeRekapCard";
 export * from "./PenaltyRulesCard";
 export * from "./TaxRateCard";
 export * from "./StorageDurationCard";
-export * from "./CsContactCard";
 

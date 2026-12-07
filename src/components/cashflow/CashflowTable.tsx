@@ -141,26 +141,26 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
       <div className="hidden md:block overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow className="bg-[#FFF5FA]/60 border-b border-[#FBCFE8]/40 hover:bg-[#FFF5FA]/60">
-              <TableHead className="w-[120px] text-xs font-semibold text-[#71717A]">
+            <TableRow className="bg-[#FFF5FA]/60 border-b border-[#FCE7F3] hover:bg-[#FFF5FA]/60">
+              <TableHead className="w-[145px] py-3.5 pl-5 pr-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Tanggal
               </TableHead>
-              <TableHead className="w-[170px] text-xs font-semibold text-[#71717A]">
+              <TableHead className="w-[190px] py-3.5 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Tipe &amp; Kategori
               </TableHead>
-              <TableHead className="min-w-[240px] text-xs font-semibold text-[#71717A]">
+              <TableHead className="min-w-[240px] py-3.5 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Deskripsi &amp; Keperluan
               </TableHead>
-              <TableHead className="w-[130px] text-xs font-semibold text-[#71717A]">
+              <TableHead className="w-[135px] py-3.5 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Akun Kas
               </TableHead>
-              <TableHead className="w-[160px] text-right text-xs font-semibold text-[#71717A]">
+              <TableHead className="w-[165px] py-3.5 px-4 text-right text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Nominal
               </TableHead>
-              <TableHead className="w-[140px] text-xs font-semibold text-[#71717A]">
+              <TableHead className="w-[145px] py-3.5 px-4 text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Dibuat Oleh
               </TableHead>
-              <TableHead className="w-[90px] text-right text-xs font-semibold text-[#71717A]">
+              <TableHead className="w-[96px] py-3.5 pl-4 pr-5 text-right text-[11px] font-bold text-[#71717A] tracking-wider uppercase whitespace-nowrap">
                 Aksi
               </TableHead>
             </TableRow>
@@ -172,48 +172,50 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
               return (
                 <TableRow
                   key={item.id}
-                  className="border-b border-[#FBCFE8]/20 hover:bg-[#FFF5FA]/40 transition-colors"
+                  className="border-b border-[#FCE7F3]/80 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
                 >
                   {/* Tanggal */}
-                  <TableCell className="text-xs text-[#18181B] font-medium">
-                    <div className="flex items-center gap-1.5 text-[#71717A]">
-                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <TableCell className="py-3.5 pl-5 pr-4 align-middle whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#52525B]">
+                      <Calendar className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
                       <span className="text-[#18181B]">{formatDate(item.entryDate)}</span>
                     </div>
                   </TableCell>
 
                   {/* Tipe & Kategori */}
-                  <TableCell className="space-y-1">
-                    <div className="flex items-center gap-1">
-                      {isIncome ? (
-                        <Badge
-                          variant="outline"
-                          className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-md gap-0.5"
-                        >
-                          <ArrowDownLeft className="w-3 h-3 text-emerald-600" />
-                          <span>Masuk</span>
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="bg-rose-50 text-rose-700 border-rose-200 text-[10px] font-semibold px-2 py-0.5 rounded-md gap-0.5"
-                        >
-                          <ArrowUpRight className="w-3 h-3 text-rose-600" />
-                          <span>Keluar</span>
-                        </Badge>
-                      )}
+                  <TableCell className="py-3.5 px-4 align-middle">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1">
+                        {isIncome ? (
+                          <Badge
+                            variant="outline"
+                            className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-full gap-0.5"
+                          >
+                            <ArrowDownLeft className="w-3 h-3 text-emerald-600" />
+                            <span>Masuk</span>
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="bg-rose-50 text-rose-700 border-rose-200 text-[10px] font-semibold px-2 py-0.5 rounded-full gap-0.5"
+                          >
+                            <ArrowUpRight className="w-3 h-3 text-rose-600" />
+                            <span>Keluar</span>
+                          </Badge>
+                        )}
+                      </div>
+                      <p
+                        className="text-[11px] text-[#71717A] truncate max-w-[170px]"
+                        title={getCategoryLabel(item.category)}
+                      >
+                        {getCategoryLabel(item.category)}
+                      </p>
                     </div>
-                    <p
-                      className="text-[11px] text-[#71717A] truncate max-w-[160px]"
-                      title={getCategoryLabel(item.category)}
-                    >
-                      {getCategoryLabel(item.category)}
-                    </p>
                   </TableCell>
 
                   {/* Deskripsi & Catatan */}
-                  <TableCell>
-                    <p className="text-xs font-semibold text-[#18181B] line-clamp-1">
+                  <TableCell className="py-3.5 px-4 align-middle whitespace-normal">
+                    <p className="text-[13px] font-semibold text-[#18181B] leading-snug line-clamp-1">
                       {item.description}
                     </p>
                     {item.notes && (
@@ -223,8 +225,8 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
                     )}
                   </TableCell>
 
-                  {/* Akun Kas - Mengikuti gaya titik + teks persis halaman Verifikasi Pembayaran */}
-                  <TableCell className="py-3.5">
+                  {/* Akun Kas */}
+                  <TableCell className="py-3.5 px-4 align-middle whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#18181B]">
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
@@ -236,9 +238,9 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
                   </TableCell>
 
                   {/* Nominal */}
-                  <TableCell className="text-right">
+                  <TableCell className="py-3.5 px-4 align-middle text-right whitespace-nowrap tabular-nums">
                     <span
-                      className={`text-xs font-bold ${
+                      className={`text-[13px] font-bold ${
                         isIncome ? "text-emerald-600" : "text-rose-600"
                       }`}
                     >
@@ -248,21 +250,21 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
                   </TableCell>
 
                   {/* Dibuat Oleh */}
-                  <TableCell className="text-xs text-[#71717A]">
-                    <span className="truncate block max-w-[120px]">
-                      {item.createdByName || "Owner (Aurel)"}
+                  <TableCell className="py-3.5 px-4 align-middle text-xs text-[#71717A] whitespace-nowrap">
+                    <span className="truncate block max-w-[130px]">
+                      {item.createdByName || "Owner"}
                     </span>
                   </TableCell>
 
                   {/* Aksi */}
-                  <TableCell className="text-right">
+                  <TableCell className="py-3.5 pl-4 pr-5 align-middle text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1">
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
                         onClick={() => onEdit(item)}
-                        className="w-7 h-7 text-[#71717A] hover:text-[#EC4899] hover:bg-[#FFF5FA] rounded-lg cursor-pointer"
+                        className="w-8 h-8 text-[#71717A] hover:text-[#EC4899] hover:bg-[#FFF5FA] rounded-lg cursor-pointer"
                         title="Edit transaksi"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -272,7 +274,7 @@ export const CashflowTable: React.FC<CashflowTableProps> = ({
                         variant="ghost"
                         size="icon-sm"
                         onClick={() => onDelete(item)}
-                        className="w-7 h-7 text-[#71717A] hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        className="w-8 h-8 text-[#71717A] hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                         title="Hapus transaksi"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -123,7 +123,7 @@ export const TaxTable: React.FC<TaxTableProps> = ({
               <TableHead
                 onClick={() => onToggleSort("buyer")}
                 title="Klik untuk mengurutkan berdasarkan nama buyer"
-                className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase py-3.5 px-4 min-w-[180px] cursor-pointer select-none group transition-colors hover:text-[#EC4899]"
+                className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase py-3.5 pl-5 pr-4 min-w-[180px] cursor-pointer select-none group transition-colors hover:text-[#EC4899]"
               >
                 <div className="flex items-center gap-1.5">
                   <span
@@ -228,7 +228,7 @@ export const TaxTable: React.FC<TaxTableProps> = ({
               </TableHead>
 
               {/* Kolom 7: Aksi */}
-              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase py-3.5 px-4 text-right min-w-[120px]">
+              <TableHead className="text-[11px] font-bold text-[#71717A] tracking-wider uppercase py-3.5 pl-4 pr-5 text-right min-w-[120px]">
                 Aksi
               </TableHead>
             </TableRow>
@@ -245,10 +245,10 @@ export const TaxTable: React.FC<TaxTableProps> = ({
                 return (
                   <TableRow
                     key={item.id}
-                    className="border-b border-[#FCE7F3]/60 hover:bg-[#FFF5FA]/25 transition-colors"
+                    className="border-b border-[#FCE7F3]/80 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
                   >
                     {/* Invoice & Buyer */}
-                    <TableCell className="py-3 px-4 align-top">
+                    <TableCell className="py-3.5 pl-5 pr-4 align-top">
                       <div className="font-bold text-xs sm:text-[13px] text-[#18181B] tracking-tight">
                         {item.invoiceNumber || item.id}
                       </div>
@@ -293,19 +293,23 @@ export const TaxTable: React.FC<TaxTableProps> = ({
                     </TableCell>
 
                     {/* Total Tax */}
-                    <TableCell className="py-3 px-4 align-top">
+                    <TableCell className="py-3.5 px-4 align-top tabular-nums">
                       <div className="text-xs font-bold text-[#18181B]">
                         Rp {item.totalAmount.toLocaleString("id-ID")}
                       </div>
-                      {isOverdue &&
-                        item.penaltyAmount > 0 &&
-                        !item.penaltyWaived && (
-                          <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
-                            + Denda Rp{" "}
-                            {item.penaltyAmount.toLocaleString("id-ID")} &middot;
-                            2 hr
-                          </div>
-                        )}
+                      {item.penaltyAmount > 0 && !item.penaltyWaived && (
+                        <div className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                          + Denda Rp {item.penaltyAmount.toLocaleString("id-ID")}
+                          {item.daysLate && item.daysLate > 0
+                            ? ` · ${item.daysLate} hr`
+                            : ""}
+                        </div>
+                      )}
+                      {item.penaltyWaived && (
+                        <div className="text-[11px] font-medium text-emerald-600 mt-0.5">
+                          Denda direset ke Rp 0
+                        </div>
+                      )}
                     </TableCell>
 
                     {/* Deadline */}
@@ -330,7 +334,7 @@ export const TaxTable: React.FC<TaxTableProps> = ({
                     </TableCell>
 
                     {/* Aksi & Edit Icon */}
-                    <TableCell className="py-3 px-4 align-top text-right">
+                    <TableCell className="py-3.5 pl-4 pr-5 align-top text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {/* Detail Button */}
                         <button

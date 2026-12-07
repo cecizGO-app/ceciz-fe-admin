@@ -16,6 +16,7 @@ interface TaxFilterBarProps {
   onStatusFilterChange: (value: string) => void;
   periodFilter: string;
   onPeriodFilterChange: (value: string) => void;
+  availablePeriods: string[];
   countryFilter: string;
   onCountryFilterChange: (value: string) => void;
 }
@@ -27,6 +28,7 @@ export const TaxFilterBar: React.FC<TaxFilterBarProps> = ({
   onStatusFilterChange,
   periodFilter,
   onPeriodFilterChange,
+  availablePeriods,
   countryFilter,
   onCountryFilterChange,
 }) => {
@@ -67,9 +69,11 @@ export const TaxFilterBar: React.FC<TaxFilterBarProps> = ({
             </SelectTrigger>
             <SelectContent className="rounded-[16px] border-[#FBCFE8] shadow-card">
               <SelectItem value="ALL">Semua Periode</SelectItem>
-              <SelectItem value="September 2026">September 2026</SelectItem>
-              <SelectItem value="Agustus 2026">Agustus 2026</SelectItem>
-              <SelectItem value="Juli 2026">Juli 2026</SelectItem>
+              {availablePeriods.map((period) => (
+                <SelectItem key={period} value={period}>
+                  {period}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 

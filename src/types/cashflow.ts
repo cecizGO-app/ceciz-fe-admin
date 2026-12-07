@@ -41,7 +41,7 @@ export interface CreateCashflowInput {
   type: CashflowType;
   category: string;
   paymentMethod: PaymentMethodType;
-  notes?: string;
+  notes?: string | null;
 }
 
 export interface UpdateCashflowInput extends Partial<CreateCashflowInput> {

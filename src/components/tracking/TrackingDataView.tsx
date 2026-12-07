@@ -60,22 +60,22 @@ export const TrackingDataView: React.FC<TrackingDataViewProps> = ({
           </colgroup>
           <TableHeader className="bg-[#FFF5FA]/60 border-b border-[#FCE7F3]">
             <TableRow className="border-none hover:bg-transparent">
-              <TableHead className="pl-6 pr-3 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 pl-5 pr-4 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 Batch &amp; Buyer
               </TableHead>
-              <TableHead className="px-3 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 px-4 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 Barang &amp; Warehouse
               </TableHead>
-              <TableHead className="px-3 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 px-4 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 No. Resi
               </TableHead>
-              <TableHead className="px-3 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 px-4 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 Status Logistik
               </TableHead>
-              <TableHead className="px-3 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 px-4 text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 Checklist
               </TableHead>
-              <TableHead className="pl-3 pr-6 text-right text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
+              <TableHead className="py-3.5 pl-4 pr-5 text-right text-[11px] uppercase tracking-wider text-[#71717A] font-bold">
                 Aksi
               </TableHead>
             </TableRow>
@@ -84,9 +84,9 @@ export const TrackingDataView: React.FC<TrackingDataViewProps> = ({
             {items.map((p) => (
               <TableRow
                 key={p.id}
-                className="border-b border-[#FBCFE8]/30 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
+                className="border-b border-[#FCE7F3]/80 last:border-b-0 hover:bg-[#FFF5FA]/40 transition-colors"
               >
-                <TableCell className="pl-6 pr-3 py-4 align-middle">
+                <TableCell className="pl-5 pr-4 py-3.5 align-middle">
                   <div className="flex items-center gap-1.5">
                     <p className="font-mono text-xs font-bold text-[#18181B]">
                       {p.batch}
@@ -111,7 +111,7 @@ export const TrackingDataView: React.FC<TrackingDataViewProps> = ({
                     {p.handle}
                   </p>
                 </TableCell>
-                <TableCell className="px-3 py-4 align-middle">
+                <TableCell className="px-4 py-3.5 align-middle">
                   <p
                     className="truncate text-xs font-medium text-[#18181B]"
                     title={p.item}
@@ -122,16 +122,16 @@ export const TrackingDataView: React.FC<TrackingDataViewProps> = ({
                     {p.warehouse}
                   </p>
                 </TableCell>
-                <TableCell className="px-3 py-4 align-middle">
+                <TableCell className="px-4 py-3.5 align-middle">
                   <ResiChip resi={p.resi} onCopy={onCopyResi} />
                 </TableCell>
-                <TableCell className="px-3 py-4 align-middle">
+                <TableCell className="px-4 py-3.5 align-middle">
                   <StageBadge s={p.stage} />
                   <p className="mt-1 whitespace-nowrap text-[11px] text-[#71717A]">
                     {p.updated} WIB
                   </p>
                 </TableCell>
-                <TableCell className="px-4 py-4 align-middle">
+                <TableCell className="px-4 py-3.5 align-middle">
                   <div className="flex items-center gap-1.5">
                     <MiniCheck
                       on={p.co}
@@ -149,7 +149,7 @@ export const TrackingDataView: React.FC<TrackingDataViewProps> = ({
                     />
                   </div>
                 </TableCell>
-                <TableCell className="pl-3 pr-6 py-4 text-right align-middle">
+                <TableCell className="pl-4 pr-5 py-3.5 text-right align-middle">
                   <div className="flex items-center justify-end">
                     <Button
                       type="button"

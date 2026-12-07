@@ -92,6 +92,7 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
           <TableBody>
             {permissions.map((row) => {
               const isLocked = Boolean(row.isOwnerOnly);
+              const lockedSet = new Set(row.lockedFields ?? []);
 
               return (
                 <TableRow
@@ -119,7 +120,7 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
                     <div className="flex justify-center">
                       <Checkbox
                         checked={row.view}
-                        disabled={isLocked}
+                        disabled={isLocked || lockedSet.has("view")}
                         onCheckedChange={() => onToggle(row.moduleId, "view")}
                         className="rounded-full size-5 cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`Toggle view for ${row.moduleName}`}
@@ -132,7 +133,7 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
                     <div className="flex justify-center">
                       <Checkbox
                         checked={row.create}
-                        disabled={isLocked}
+                        disabled={isLocked || lockedSet.has("create")}
                         onCheckedChange={() => onToggle(row.moduleId, "create")}
                         className="rounded-full size-5 cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`Toggle create for ${row.moduleName}`}
@@ -145,7 +146,7 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
                     <div className="flex justify-center">
                       <Checkbox
                         checked={row.edit}
-                        disabled={isLocked}
+                        disabled={isLocked || lockedSet.has("edit")}
                         onCheckedChange={() => onToggle(row.moduleId, "edit")}
                         className="rounded-full size-5 cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`Toggle edit for ${row.moduleName}`}
@@ -158,7 +159,7 @@ export const PermissionMatrixCard: React.FC<PermissionMatrixCardProps> = ({
                     <div className="flex justify-center">
                       <Checkbox
                         checked={row.delete}
-                        disabled={isLocked}
+                        disabled={isLocked || lockedSet.has("delete")}
                         onCheckedChange={() => onToggle(row.moduleId, "delete")}
                         className="rounded-full size-5 cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`Toggle delete for ${row.moduleName}`}

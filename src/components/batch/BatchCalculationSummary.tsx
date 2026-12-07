@@ -11,6 +11,7 @@ interface BatchCalculationSummaryProps {
   currency: string;
   kursRate: number;
   shippingForeign: number;
+  isOwner?: boolean;
   onPublish: () => void;
   isSubmitting?: boolean;
 }
@@ -30,6 +31,7 @@ export const BatchCalculationSummary: React.FC<
   currency,
   kursRate,
   shippingForeign,
+  isOwner = true,
   onPublish,
   isSubmitting = false,
 }) => {
@@ -170,24 +172,26 @@ export const BatchCalculationSummary: React.FC<
 
         {/* Totals Section with Subtotal TF Seller & Selisih */}
         <div className="space-y-3">
-          {/* Subtotal TF Seller */}
-          <div className="flex justify-between items-center text-xs">
-            <div>
-              <span className="font-semibold text-[#18181B] block">
-                Subtotal TF Seller (Modal)
-              </span>
-              <span className="text-[10px] text-[#71717A]">
-                {summary.isIndonesia
-                  ? "SUM Harga + Harga CO Shopee"
-                  : summary.rateSeller
-                    ? `Via Kurs Seller (Rp ${summary.rateSeller.toLocaleString("id-ID")})`
-                    : "Via Kurs Normal"}
+          {/* Subtotal TF Seller (Owner Only) */}
+          {isOwner && (
+            <div className="flex justify-between items-center text-xs">
+              <div>
+                <span className="font-semibold text-[#18181B] block">
+                  Subtotal TF Seller (Modal)
+                </span>
+                <span className="text-[10px] text-[#71717A]">
+                  {summary.isIndonesia
+                    ? "SUM Harga + Harga CO Shopee"
+                    : summary.rateSeller
+                      ? `Via Kurs Seller (Rp ${summary.rateSeller.toLocaleString("id-ID")})`
+                      : "Via Kurs Normal"}
+                </span>
+              </div>
+              <span className="font-bold text-[#18181B] tabular-nums text-sm">
+                {formatIDR(summary.subtotalTfSeller)}
               </span>
             </div>
-            <span className="font-bold text-[#18181B] tabular-nums text-sm">
-              {formatIDR(summary.subtotalTfSeller)}
-            </span>
-          </div>
+          )}
 
           {/* Total Tagihan Buyer Box (Harga Total) */}
           <div className="p-3.5 rounded-[14px] bg-[#FFF5FA] border border-[#FBCFE8] space-y-1">
@@ -210,38 +214,41 @@ export const BatchCalculationSummary: React.FC<
             </div>
           </div>
 
-          {/* Selisih: Harga Total - Subtotal TF Seller */}
-          <div className="flex justify-between items-center text-xs p-2.5 rounded-[10px] bg-zinc-50 border border-zinc-200/80 gap-2">
-            <div className="min-w-0">
-              <span className="font-semibold text-[#18181B] block whitespace-nowrap">
-                Laba Kotor (Selisih)
-              </span>
-              <span className="text-[10px] text-[#71717A] block whitespace-nowrap">
-                Tagihan &minus; Subtotal TF
-              </span>
-            </div>
-            <span className="font-bold text-zinc-900 tabular-nums text-sm whitespace-nowrap shrink-0">
-              {formatIDR(summary.selisihHarga)}
-            </span>
-          </div>
+          {/* Selisih & Laba Bersih (Owner Only — disembunyikan untuk Staff) */}
+          {isOwner && (
+            <>
+              <div className="flex justify-between items-center text-xs p-2.5 rounded-[10px] bg-zinc-50 border border-zinc-200/80 gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-[#18181B] block whitespace-nowrap">
+                    Laba Kotor (Selisih)
+                  </span>
+                  <span className="text-[10px] text-[#71717A] block whitespace-nowrap">
+                    Tagihan &minus; Subtotal TF
+                  </span>
+                </div>
+                <span className="font-bold text-zinc-900 tabular-nums text-sm whitespace-nowrap shrink-0">
+                  {formatIDR(summary.selisihHarga)}
+                </span>
+              </div>
 
-          {/* Estimasi Laba Bersih GO */}
-          <div className="flex justify-between items-center text-xs p-2.5 rounded-[10px] bg-emerald-50/60 border border-emerald-200/80 gap-2">
-            <div className="min-w-0">
-              <span className="font-semibold text-emerald-950 block whitespace-nowrap">
-                Laba Bersih GO
-              </span>
-              <span className="text-[10px] text-emerald-700/80 block whitespace-nowrap">
-                Setelah fee rekap &amp; nyelem
-              </span>
-            </div>
-            <span
-              className={`font-black text-sm tabular-nums whitespace-nowrap shrink-0 ${summary.estimasiLabaBersih >= 0 ? "text-emerald-600" : "text-rose-600"}`}
-            >
-              {summary.estimasiLabaBersih >= 0 ? "+ " : ""}
-              {formatIDR(summary.estimasiLabaBersih)}
-            </span>
-          </div>
+              <div className="flex justify-between items-center text-xs p-2.5 rounded-[10px] bg-emerald-50/60 border border-emerald-200/80 gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-emerald-950 block whitespace-nowrap">
+                    Laba Bersih GO
+                  </span>
+                  <span className="text-[10px] text-emerald-700/80 block whitespace-nowrap">
+                    Setelah fee rekap &amp; nyelem
+                  </span>
+                </div>
+                <span
+                  className={`font-black text-sm tabular-nums whitespace-nowrap shrink-0 ${summary.estimasiLabaBersih >= 0 ? "text-emerald-600" : "text-rose-600"}`}
+                >
+                  {summary.estimasiLabaBersih >= 0 ? "+ " : ""}
+                  {formatIDR(summary.estimasiLabaBersih)}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Publish Action Button */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { Plus, CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
+import { Plus, CheckCircle2, AlertCircle, RefreshCw, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -23,12 +23,16 @@ import {
 
 const METHODS: PaymentMethodType[] = ["BCA", "QRIS", "SeaBank", "ShopeePay"];
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 const payStatus = (r: PoAlbumOrder) =>
   r.dpDone && r.fpDone ? "Paid (Lunas)" : r.dpDone ? "DP Paid" : "Pending";
 const countryOf = (b: string) => b.split("-")[0]?.toUpperCase() || "";
 
-export const PoAlbumPage: React.FC = () => {
+interface PoAlbumPageProps {
+  readOnly?: boolean;
+}
+
+export const PoAlbumPage: React.FC<PoAlbumPageProps> = ({ readOnly = false }) => {
   const [rows, setRows] = useState<PoAlbumOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -146,9 +150,17 @@ export const PoAlbumPage: React.FC = () => {
             <span>&gt;</span>
             <span className="text-[#EC4899] font-medium">PO Album</span>
           </nav>
-          <h1 className="text-[24px] sm:text-[30px] font-bold text-ink tracking-tight">
-            PO Album
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-[24px] sm:text-[30px] font-bold text-ink tracking-tight">
+              PO Album
+            </h1>
+            {readOnly && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF5FA] border border-[#FBCFE8] text-[#EC4899]">
+                <Lock className="w-3 h-3" />
+                Mode Lihat
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-[14px] text-ink-2 mt-1 leading-relaxed">
             Kelola pesanan PO Album dengan skema DP &amp; FP, pelacakan 7 tahap (PO s/d Done), dan rekapitulasi buyer.
           </p>
@@ -165,7 +177,7 @@ export const PoAlbumPage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 text-[#EC4899] ${isLoading ? "animate-spin" : ""}`} />
             <span>Refresh</span>
           </Button>
-          {!inputOpen && (
+          {!readOnly && !inputOpen && (
             <Button
               type="button"
               onClick={() => setInputOpen(true)}
@@ -196,8 +208,8 @@ export const PoAlbumPage: React.FC = () => {
       {/* 4 Stats Cards */}
       <PoAlbumStatsCards stats={stats} activeBatchCount={activeBatchCount} />
 
-      {/* Spreadsheet Input Panel (Conditional) */}
-      {inputOpen && (
+      {/* Spreadsheet Input Panel (Conditional — Owner Only) */}
+      {!readOnly && inputOpen && (
         <PoAlbumInputPanel
           onClose={() => setInputOpen(false)}
           onSave={async (added) => {
@@ -259,7 +271,10 @@ export const PoAlbumPage: React.FC = () => {
         ) : (
           <PoAlbumTable
             orders={paginatedOrders}
-            onEdit={(item) => setEditItem(item)}
+            readOnly={readOnly}
+            onEdit={(item) => {
+              if (!readOnly) setEditItem(item);
+            }}
             currentPage={currentPage}
             totalPages={totalPages}
             totalFiltered={filtered.length}
@@ -269,8 +284,8 @@ export const PoAlbumPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Edit & Pelunasan Drawer (Slide-out) */}
-      {editItem && (
+      {/* Edit & Pelunasan Drawer (Slide-out — Owner Only) */}
+      {!readOnly && editItem && (
         <PoAlbumEditDrawer
           order={editItem}
           onClose={() => setEditItem(null)}

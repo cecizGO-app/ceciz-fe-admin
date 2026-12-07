@@ -71,8 +71,8 @@ const MENU_SECTIONS: MenuSection[] = [
         icon: ClipboardCheck,
       },
       {
-        id: "invoices",
-        label: "Invoice Admin",
+        id: "rekapan-jajan",
+        label: "Rekapan Jajan",
         icon: FileText,
       },
       {
@@ -95,11 +95,6 @@ const MENU_SECTIONS: MenuSection[] = [
         label: "PO Album",
         icon: Package,
       },
-      {
-        id: "cashflow",
-        label: "Cashflow",
-        icon: ArrowLeftRight,
-      },
     ],
   },
   {
@@ -110,6 +105,11 @@ const MENU_SECTIONS: MenuSection[] = [
         id: "reports",
         label: "Laporan Keuangan",
         icon: BarChart3,
+      },
+      {
+        id: "cashflow",
+        label: "Cashflow",
+        icon: ArrowLeftRight,
       },
     ],
   },
@@ -142,21 +142,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole = "owner",
   badges,
 }) => {
-  // Filter menu ketat sesuai PRD Admin §3 & §6.10:
-  // Owner-only mutlak: verifikasi, invoices, tax, tagihan-pc, po-album, cashflow, reports, settings, roles-permissions, audit-log
+  // Filter menu ketat sesuai PRD Admin v1.6 §3 & §6.10:
+  // Staff dapat akses: Batch (CRU), Tracking, PO Album (Read), Rekapan Jajan (Read), Persetujuan Akun Buyer.
+  // Owner-only mutlak: verifikasi, tax, tagihan-pc, cashflow, reports, settings, roles-permissions, audit-log
   const staffPerms =
     userRole === "staff" ? rolesService.getPermissions() : [];
   const staffModuleMap: Record<string, string> = {
     batch: "batch",
     "buyer-approvals": "approvalBuyer",
     tracking: "tracking",
+    "po-album": "poAlbum",
+    "rekapan-jajan": "invoices",
   };
   const ownerOnlyMenus = new Set([
     "verifikasi",
-    "invoices",
     "tax",
     "tagihan-pc",
-    "po-album",
     "cashflow",
     "reports",
     "settings",

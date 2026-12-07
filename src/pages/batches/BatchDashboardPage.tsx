@@ -12,11 +12,13 @@ import {
 import { useBatchDashboard } from "@/hooks";
 
 interface BatchDashboardPageProps {
+  isOwner?: boolean;
   onCreateNewBatch?: () => void;
   onEditBatch?: (batchId: string) => void;
 }
 
 export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
+  isOwner = true,
   onCreateNewBatch,
   onEditBatch,
 }) => {
@@ -52,7 +54,6 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
     setOperSlotModalOpen,
     selectedBatchForOperSlot,
     handleOpenOperSlotModal,
-    handleGenerateInvoiceForBatch,
     handleToggleDoneLaba,
     toastMessage,
     showToast,
@@ -82,8 +83,9 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
             Batch &amp; Kalkulasi Harga
           </h1>
           <p className="text-xs sm:text-[14px] text-[#71717A] mt-1 leading-relaxed">
-            Kelola batch group order, pantau status operasional, dan lakukan
-            kalkulasi internal laba.
+            {isOwner
+              ? "Kelola batch group order, pantau status operasional, dan lakukan kalkulasi internal laba."
+              : "Kelola batch group order dan pantau status operasional."}
           </p>
         </div>
 
@@ -165,21 +167,21 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
           <BatchTable
             batches={filteredBatches}
             totalBatchesCount={batches.length}
+            isOwner={isOwner}
             onEditBatch={onEditBatch}
             onCalculateBatch={handleOpenCalcModal}
-            onGenerateInvoiceBatch={handleGenerateInvoiceForBatch}
-            onOperSlotBatch={handleOpenOperSlotModal}
-            onToggleDoneLabaBatch={handleToggleDoneLaba}
+            onOperSlotBatch={isOwner ? handleOpenOperSlotModal : undefined}
+            onToggleDoneLabaBatch={isOwner ? handleToggleDoneLaba : undefined}
             onCopyBatch={handleCopyBatch}
             onToggleHideBatch={handleToggleHide}
             onUpdateBatchStatus={handleUpdateStatus}
-            onDeleteBatch={handleDeleteBatch}
+            onDeleteBatch={isOwner ? handleDeleteBatch : undefined}
           />
         )}
       </Card>
 
-      {/* Internal Calculation Modal Dialog */}
-      {selectedBatchForCalc && (
+      {/* Internal Calculation Modal Dialog (Owner Only) */}
+      {isOwner && selectedBatchForCalc && (
         <InternalCalculationModal
           key={selectedBatchForCalc.id}
           open={calcModalOpen}
@@ -187,6 +189,7 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
           batchNumber={selectedBatchForCalc.batchNumber}
           initialLaba={selectedBatchForCalc.labaAmount}
           batchFinancials={{
+            countryCode: selectedBatchForCalc.countryCode,
             totalHargaJual: selectedBatchForCalc.hargaTotal,
             hargaTFSeller: selectedBatchForCalc.hargaTfSeller,
             pemasukanTax: selectedBatchForCalc.pemasukanTax,
@@ -205,8 +208,8 @@ export const BatchDashboardPage: React.FC<BatchDashboardPageProps> = ({
         />
       )}
 
-      {/* Oper Slot Modal Dialog (PRD Admin §6.1) */}
-      {selectedBatchForOperSlot && (
+      {/* Oper Slot Modal Dialog (Owner Only) */}
+      {isOwner && selectedBatchForOperSlot && (
         <OperSlotModal
           open={operSlotModalOpen}
           onOpenChange={setOperSlotModalOpen}

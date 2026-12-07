@@ -83,10 +83,17 @@ function normalizeInvoice(raw: Record<string, unknown>): AdminInvoiceItem {
     penaltyAmount,
     daysLate: Number(raw.overdueDays ?? raw.daysLate ?? 0),
     penaltyWaived,
-    penaltyWaiveReason: raw.penaltyWaiveReason ? String(raw.penaltyWaiveReason) : null,
+    penaltyWaiveReason:
+      raw.penaltyWaivedReason ?? raw.penaltyWaiveReason
+        ? String(raw.penaltyWaivedReason ?? raw.penaltyWaiveReason)
+        : null,
     totalDue,
     deadlinePayment: String(raw.deadlinePayment ?? raw.dueDate ?? new Date().toISOString()),
     status,
+    source:
+      String(raw.source ?? "").toUpperCase() === "PO_ALBUM" || Boolean(raw.poAlbumId)
+        ? "PO_ALBUM"
+        : "BATCH",
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
   };
 }
@@ -135,23 +142,47 @@ export async function getAdminInvoicesApi(params?: {
   status?: AdminInvoiceStatus | "ALL";
   country?: CountryCode | "ALL";
 }): Promise<AdminInvoiceItem[]> {
-  const url = new URL(`${BASE_URL}/api/v1/admin/invoices`);
-  if (params?.search?.trim()) url.searchParams.set("search", params.search.trim());
-  if (params?.status && params.status !== "ALL") url.searchParams.set("status", params.status);
-  if (params?.country && params.country !== "ALL") url.searchParams.set("country", params.country);
-  url.searchParams.set("limit", "100");
+  const fetchPage = async (pageNum: number) => {
+    const url = new URL(`${BASE_URL}/api/v1/admin/invoices`);
+    if (params?.search?.trim()) url.searchParams.set("search", params.search.trim());
+    if (params?.status && params.status !== "ALL") url.searchParams.set("status", params.status);
+    if (params?.country && params.country !== "ALL") url.searchParams.set("country", params.country);
+    url.searchParams.set("limit", "100");
+    url.searchParams.set("page", String(pageNum));
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(json?.message || `Gagal memuat daftar invoice (HTTP ${res.status})`);
-  }
-  const list = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
-  return list.map(normalizeInvoice);
+    const res = await fetch(url.toString(), {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message ||
+          json?.message ||
+          `Gagal memuat daftar rekapan jajan (HTTP ${res.status})`,
+      );
+    }
+    const list: Array<Record<string, unknown>> = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json)
+        ? json
+        : [];
+    const totalPages = Number(json?.meta?.totalPages ?? json?.pagination?.totalPages ?? 1);
+    return {
+      items: list.map(normalizeInvoice),
+      totalPages: Math.max(1, totalPages),
+    };
+  };
+
+  const first = await fetchPage(1);
+  if (first.totalPages <= 1) return first.items;
+
+  const maxPages = Math.min(first.totalPages, 10);
+  const rest = await Promise.all(
+    Array.from({ length: maxPages - 1 }, (_, i) => fetchPage(i + 2)),
+  );
+  return [first.items, ...rest.map((r) => r.items)].flat();
 }
 
 /**
@@ -170,33 +201,6 @@ export async function getAdminInvoiceDetailApi(
     throw new Error(json?.message || `Gagal memuat detail invoice (HTTP ${res.status})`);
   }
   return normalizeInvoice((json?.data || json || {}) as Record<string, unknown>);
-}
-
-/**
- * POST /api/v1/admin/invoices/generate
- */
-export async function generateBatchInvoicesApi(payload: {
-  batchId: string;
-  deadlinePayment?: string;
-  updateExisting?: boolean;
-  notifyBuyers?: boolean;
-}): Promise<unknown> {
-  const res = await fetch(`${BASE_URL}/api/v1/admin/invoices/generate`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      batchId: payload.batchId,
-      deadlinePayment: payload.deadlinePayment || undefined,
-      updateExisting: payload.updateExisting ?? true,
-      notifyBuyers: payload.notifyBuyers ?? true,
-    }),
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(json?.message || `Gagal generate invoice batch (HTTP ${res.status})`);
-  }
-  return json?.data || json;
 }
 
 /**

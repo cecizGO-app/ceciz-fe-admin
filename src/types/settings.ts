@@ -27,24 +27,18 @@ export interface FeeRekapSettings {
 
 export interface PenaltyRulesSettings {
   amountPerDay: number;
-  batchDeadlineDays: number;
-  taxDeadlineDays: number;
+  batchDeadlineHours: number;
+  taxDeadlineHours: number;
 }
 
 export interface TaxRateSettings {
-  chPcTax: number;
+  chThJpPcTax: number;
   krPcTax: number;
-  thPcTax: number;
-  jpPcTax: number;
-  nonPcPerGram: number;
+  nonPcPerGram: number | null;
 }
 
 export interface StorageSettings {
   maxDurationDays: number;
-}
-
-export interface CsContactSettings {
-  csContact: string;
 }
 
 export interface AppSettings {
@@ -55,6 +49,5 @@ export interface AppSettings {
   penaltyRules: PenaltyRulesSettings;
   taxRate: TaxRateSettings;
   storage: StorageSettings;
-  csContact: CsContactSettings;
 }
 

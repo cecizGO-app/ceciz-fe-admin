@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CountryFlag } from "@/components/icons/CountryFlag";
+import { settingsService } from "@/services/settings.service";
 import type { TaxInvoiceItem, CountryCode, BatchItemRef } from "@/types/tax";
 
 interface TaxDetailModalProps {
@@ -83,6 +84,10 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
   const hasActivePenalty = item.penaltyAmount > 0 && !item.penaltyWaived;
   const grandTotal =
     item.totalAmount + (hasActivePenalty ? item.penaltyAmount : 0);
+  const activeSettings = settingsService.getSettings();
+  const penaltyPerDay = activeSettings.penaltyRules.amountPerDay || 2000;
+  const pcKrRate = activeSettings.taxRate.krPcTax || 6000;
+  const pcOtherRate = activeSettings.taxRate.chThJpPcTax || 7000;
 
   const receiptUrl = item.proofImageUrl || undefined;
 
@@ -232,7 +237,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-amber-900 flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Kalkulasi Denda Keterlambatan (Computed Field)</span>
+                  <span>Kalkulasi Denda Keterlambatan</span>
                 </span>
                 {hasActivePenalty && (
                   <button
@@ -241,7 +246,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] border border-amber-300 transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-3 h-3 text-amber-700" />
-                    <span>Waive Denda</span>
+                    <span>Reset Denda</span>
                   </button>
                 )}
               </div>
@@ -257,11 +262,12 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                   <span className="text-[#71717A] block">Denda Terlambat:</span>
                   {item.penaltyWaived ? (
                     <span className="font-bold text-emerald-700">
-                      Rp 0 (Di-waive)
+                      Rp 0 (Direset)
                     </span>
                   ) : (
                     <span className="font-bold text-rose-600">
-                      + Rp {item.penaltyAmount.toLocaleString("id-ID")} (Rp 2.000/hari)
+                      + Rp {item.penaltyAmount.toLocaleString("id-ID")} (Rp{" "}
+                      {penaltyPerDay.toLocaleString("id-ID")}/hari)
                     </span>
                   )}
                 </div>
@@ -275,7 +281,7 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
 
               {item.penaltyWaived && item.penaltyWaiveReason && (
                 <div className="text-[11px] text-emerald-800 bg-emerald-50/80 p-2 rounded-[8px] border border-emerald-200">
-                  <strong>Alasan waive denda:</strong> {item.penaltyWaiveReason}
+                  <strong>Alasan reset denda:</strong> {item.penaltyWaiveReason}
                 </div>
               )}
             </div>
@@ -310,10 +316,14 @@ export const TaxDetailModal: React.FC<TaxDetailModalProps> = ({
                   {/* Batch Items List */}
                   <div className="divide-y divide-[#FCE7F3]/60">
                     {batchGroup.items.map((bItem, iIdx) => {
+                      const effectivePcRate =
+                        bItem.rateTax != null
+                          ? bItem.rateTax
+                          : bItem.country === "KR"
+                            ? pcKrRate
+                            : pcOtherRate;
                       const rateLabel = bItem.isPhotocard
-                        ? bItem.country === "KR"
-                          ? "Rate Rp 6.000 / pcs"
-                          : "Rate Rp 7.000 / pcs"
+                        ? `Rate Rp ${effectivePcRate.toLocaleString("id-ID")} / pcs`
                         : bItem.weightGrams
                           ? `Per berat · ${bItem.weightGrams} gram`
                           : "Non-PC (per gram berat)";

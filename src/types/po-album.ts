@@ -53,12 +53,15 @@ export interface PoAlbumOrder {
 export interface PoAlbumDraft {
   key: number;
   member: string;
+  qty: string;
   price: string;
   buyerId: string;
   buyer: string;
   dp: string;
+  dpMethod: PaymentMethodType;
   dpDone: boolean;
   fp: string;
+  fpMethod: PaymentMethodType;
   fpDone: boolean;
   note: string;
 }

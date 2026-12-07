@@ -1,5 +1,5 @@
 import React from "react";
-import { Package, RefreshCw } from "lucide-react";
+import { Package, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,11 +38,13 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
     editingPkg,
     setEditingPkg,
     warehouses,
-    toastMessage,
+    toast,
     activeCount,
     doneCount,
     stats,
+    isLoading,
     isSyncing,
+    fetchError,
     refetch,
     resetPage,
     copyResi,
@@ -57,11 +59,22 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 pb-12">
+    <div className="space-y-6 pb-12">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-[12px] bg-[#18181B] px-4 py-3 text-xs text-white shadow-xl border border-zinc-800 animate-in fade-in zoom-in-95 duration-150">
-          {toastMessage}
+      {toast && (
+        <div
+          className={`fixed bottom-6 left-1/2 z-[80] -translate-x-1/2 rounded-[14px] px-4 py-3 text-xs font-semibold shadow-xl border flex items-center gap-2 animate-in fade-in zoom-in-95 duration-150 ${
+            toast.type === "error"
+              ? "bg-rose-600 text-white border-rose-500"
+              : "bg-[#18181B] text-white border-zinc-800"
+          }`}
+        >
+          {toast.type === "error" ? (
+            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
@@ -111,6 +124,24 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
           )}
         </div>
       </div>
+
+      {fetchError && (
+        <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={refetch}
+            className="h-8 text-xs border-rose-300 text-rose-700 hover:bg-rose-100 shrink-0 cursor-pointer"
+          >
+            Coba Lagi
+          </Button>
+        </div>
+      )}
 
       {/* KPI Stats Cards */}
       <TrackingStatsCards stats={stats} />
@@ -182,21 +213,28 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
           />
         </div>
 
-        <TrackingDataView
-          items={paginatedRows}
-          totalFilteredCount={filteredRows.length}
-          tab={tab}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          onEdit={setEditingPkg}
-          onCopyResi={copyResi}
-        />
+        {isLoading ? (
+          <div className="py-12 text-center text-xs text-[#71717A]">
+            Memuat data tracking logistik dari server...
+          </div>
+        ) : (
+          <TrackingDataView
+            items={paginatedRows}
+            totalFilteredCount={filteredRows.length}
+            tab={tab}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            onEdit={setEditingPkg}
+            onCopyResi={copyResi}
+          />
+        )}
       </Card>
 
       {/* Edit Drawer Modal */}
       {editingPkg && (
         <TrackingDrawer
+          key={editingPkg.id}
           pkg={editingPkg}
           warehouses={
             warehouses.includes(editingPkg.warehouse)
