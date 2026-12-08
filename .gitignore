@@ -41,3 +41,7 @@ ehthumbs.db
 *.tsbuildinfo
 .eslintcache
 
+# Cypress generated artifacts
+cypress/videos/
+cypress/screenshots/
+
